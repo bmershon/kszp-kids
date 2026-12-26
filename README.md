@@ -1,0 +1,17 @@
+# KSZP at dusk
+
+Christmas at Santa Paula Airport, at golden hour, on a Onewheel, beer in hand. The whole field is buried in empty, crumpled beer cans, some hangars are open, and a Pitts is putting on a show overhead.
+
+So far: the real airport layout, cans to crunch and kick, your own legs on the board, golf carts to dodge, one Pitts flying aerobatics, and a beer that slowly gets the better of you. What is planned is in [CLAUDE.md](CLAUDE.md).
+
+Up and down arrows lean to speed up and brake, left and right carve, dragging looks around, E takes a sip, T toggles drunk, Enter gives the finger, space blacks you out and you come to somewhere else. Phones get on-screen buttons. Each load starts you somewhere new on the field; `?at=x,z,degrees` picks the spot.
+
+The layout in `src/map.js` is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. Hangar heights, doors and signs are made up.
+
+## Run it
+
+```sh
+npm start
+```
+
+Then open http://localhost:8100/. There is nothing to install or build. It is a plain static site, served by GitHub Pages from the branch root.

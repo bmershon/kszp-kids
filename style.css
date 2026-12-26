@@ -1,0 +1,11 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; }
+#view { display: block; width: 100%; height: 100%; touch-action: none; }
+#help { position: fixed; left: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#score { position: fixed; right: 16px; top: calc(12px + env(safe-area-inset-top)); margin: 0; font: 600 18px/1.4 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#credit { position: fixed; right: 8px; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; font: 11px system-ui, sans-serif; color: #fffb; text-shadow: 0 1px 2px #000; } #credit a { color: inherit; }
+#pad { display: none; }
+@media (pointer: coarse) {
+  #help { display: none; }
+  #pad { position: fixed; left: 12px; right: 12px; bottom: calc(28px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  #pad button { height: 54px; border: 1px solid #fff6; border-radius: 10px; background: #0005; color: #fff3dc; font-size: 22px; touch-action: none; user-select: none; -webkit-user-select: none; }
+}
