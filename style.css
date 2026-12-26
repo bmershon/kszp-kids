@@ -6,8 +6,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; }
 #pad { display: none; }
 @media (pointer: coarse) {
   #help { display: none; }
-  #pad { position: fixed; left: 12px; right: 12px; bottom: calc(28px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(20, 1fr); gap: 8px; }
-  #pad button { grid-column: span 4; }
-  #pad button[value] { grid-column: span 5; }
+  #pad { position: fixed; left: 12px; right: 12px; bottom: calc(28px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(60, 1fr); column-gap: 0; row-gap: 8px; }
+  #pad button { grid-column: span 10; margin: 0 4px; }
+  #pad button[value] { grid-column: span 15; }
+  #pad.board button:not([value]) { grid-column: span 12; } #pad.board #zin { display: none; }
   #pad button { height: 54px; border: 1px solid #fff6; border-radius: 10px; background: #0005; color: #fff3dc; font-size: 22px; touch-action: none; user-select: none; -webkit-user-select: none; }
 }

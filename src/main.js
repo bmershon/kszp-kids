@@ -117,12 +117,12 @@ const cans = makeCans(scene, environment, density, sun);
 const airport = makeAirport(scene, environment, sun);
 { const m = new THREE.InstancedMesh(canGeometry(), cans.material, airport.stack.length), o = new THREE.Object3D(); airport.stack.forEach(([x, y, z, a], i) => { o.position.set(x, y, z); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; scene.add(m); }
 pitts.smoke.color.value.set('#f3e6d6');
-const rider = makeRider(environment, cans.material, ownCart(environment)); scene.add(rider.group);
+const rider = makeRider(environment, cans.material, ownCart(environment, cans.material)); scene.add(rider.group);
 const score = document.getElementById('score'); let crunched = 0, wobble = 0, shake = 0;
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, sound.start); // browsers want a click or a key first
 
 // Riding: up and down lean the board to speed up and brake, left and right carve. Dragging only turns your head.
-const ride = { cart: true, x: 30, z: -82.5, jolt: 0, heading: Math.PI / 2 - .2, speed: 0, lean: 0, roll: 0 }, look = { yaw: 0, pitch: -.3 }, keys = new Set();
+const ride = { cart: true, x: 30, z: -82.5, jolt: 0, heading: Math.PI / 2 - .2, speed: 0, lean: 0, roll: 0, beer: -1 }, look = { yaw: 0, pitch: -.3 }, keys = new Set();
 addEventListener('keydown', e => { if (e.code.startsWith('Arrow')) e.preventDefault(); keys.add(e.code); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 for (const b of document.querySelectorAll('#pad button[value]')) { // the same keys, for thumbs
   b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(b.value); }); for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => keys.delete(b.value));
@@ -135,16 +135,19 @@ else { // otherwise a different part of the field every time
 }
 const carts = makeCarts(scene, environment, airport.props, ride.x, ride.z);
 
-// Every sip makes you slightly drunker: more weave, more sway, slower hands, and in the end two of everything.
+// Every sip makes you slightly drunker, and every zin more so: more weave, more sway, slower hands, and in the end two of everything.
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let sips = 0, level = 0, tipsy = 0, finger = -9, out = -1, elsewhere = false, blackouts = 0, sipping = -1, nextSip = 9, hiccup = 20, dodged = 0, flattened = 0, down = 0, safe = 0, moved = false, fell = 1; const thrown = { x: 0, z: 0 };
-const drink = () => { if (sipping < 0 && !down) sipping = 0; };
-addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: drink, KeyT: toggle, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (!e.repeat) act(); } });
-for (const [id, act] of [['sip', drink], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap]]) document.getElementById(id).addEventListener('click', act);
-let zins = 0, buzz = 0, bumps = 0;
+let treat = 'sip'; // what is on its way to your mouth: a sip, or in the cart a zin
+const take = what => { if (sipping < 0 && !down && last - finger > 2.1) { treat = what; sipping = 0; } };
+const drink = () => take('sip'), zin = () => { if (ride.cart) take('zin'); }, usual = () => ride.cart ? zin() : drink();
+addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: usual, KeyQ: drink,  KeyT: toggle, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (!e.repeat) act(); } });
+for (const [id, act] of [['sip', drink], ['zin', zin], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap]]) document.getElementById(id).addEventListener('click', act);
+let zins = 0, buzz = 0, pep = 0, bumps = 0; // buzz runs from 1 to 0 after a zin; pep is what you feel of it
+const pad = document.getElementById('pad');
 /** Between the Onewheel and a golf cart of your own. */
 function swap() {
-  if (down || out >= 0) return; ride.cart = !ride.cart; look.pitch = ride.cart ? -.3 : -.5; sipping = -1; ride.sip = 0; nextSip = last + (ride.cart ? 4 : 10); ride.speed *= .5;
+  if (down || out >= 0) return; ride.cart = !ride.cart; look.pitch = ride.cart ? -.3 : -.5; sipping = ride.beer = -1; ride.sip = 0; nextSip = last + (ride.cart ? 4 : 10); ride.speed *= .5; pad.classList.toggle('board', !ride.cart);
   makeRoom();
 }
 function makeRoom() {
@@ -152,14 +155,14 @@ function makeRoom() {
 }
 makeRoom(); // you start in the cart
 function toggle() { level = level > .4 ? 0 : .8; } // sober, or hammered; sips carry on from there
-function flipOff() { finger = last; }
+function flipOff() { finger = last + (ride.beer >= 0 ? 3.8 - ride.beer : 0); } // that hand puts the beer down first
 function blackOut() { if (out < 0) { out = 0; elsewhere = false; } } // lights out, and you come to somewhere else
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
 const tally = () => { score.textContent = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : ''].filter(Boolean).join(' · '); };
 // What you see goes through your eyes last.
-const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 } },
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, pep: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 } },
   vertexShader: 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: `varying vec2 p; uniform sampler2D view; uniform float drunk, t, still, lids;
+  fragmentShader: `varying vec2 p; uniform sampler2D view; uniform float drunk, pep, t, still, lids;
     void main() {
       float k = drunk * (1. - still); vec2 c = p - .5; float edge = dot(c, c);
       vec2 q = p + k * .011 * vec2(sin(p.y * 7. + t * 1.3), sin(p.x * 6. + t * 1.05)); q = (q - .5) * (1. - .03 * k) + .5;
@@ -168,12 +171,14 @@ const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, sa
       vec3 col = mix(a, b, .5 * smoothstep(0., .25, k) * .85);
       col = mix(col, (texture2D(view, q + soft).rgb + texture2D(view, q - soft).rgb + texture2D(view, q + 2. * soft).rgb + texture2D(view, q - 2. * soft).rgb) * .25, smoothstep(.03, .3, edge) * min(1., drunk * 1.6));
       col = mix(vec3(dot(col, vec3(.3, .6, .1))), col, 1. + .25 * drunk) * mix(vec3(1), vec3(1.07, 1., .9), drunk) * (1. - drunk * .9 * smoothstep(.12, .6, edge));
+      float grey = dot(col, vec3(.3, .6, .1)), dull = 1. - (max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))) / (max(col.r, max(col.g, col.b)) + .001);
+      col = max(mix(vec3(grey), col, 1. + pep * (.55 + .6 * dull)), 0.); // a zin: every color turned up, the dull ones most
       float open = (1. - lids) * (.75 - .5 * c.x * c.x); col *= smoothstep(open + .02, open - .1, abs(c.y)) * (1. - lids * lids * lids); // eyelids
       gl_FragColor = vec4(max(col, 0.), 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` }), lens = new THREE.Scene(), flatEye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), eyes); m.frustumCulled = false; lens.add(m); }
-function see(t) { eyes.uniforms.drunk.value = tipsy; eyes.uniforms.t.value = t; eyes.uniforms.still.value = calm.matches ? 1 : 0; renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(lens, flatEye); }
+function see(t) { eyes.uniforms.drunk.value = tipsy; eyes.uniforms.pep.value = pep; eyes.uniforms.t.value = t; eyes.uniforms.still.value = calm.matches ? 1 : 0; renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(lens, flatEye); }
 canvas.addEventListener('pointerdown', e => canvas.setPointerCapture(e.pointerId));
 canvas.addEventListener('pointermove', e => {
   if (!e.buttons) return;
@@ -182,17 +187,20 @@ canvas.addEventListener('pointermove', e => {
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; ride.narrow = Math.min(1, camera.aspect); camera.updateProjectionMatrix(); const d = renderer.getDrawingBufferSize(new THREE.Vector2()); target.setSize(d.x, d.y); pitts.smoke.px.value = d.y / 2; }
 addEventListener('resize', size); size();
 
-let last = 0;
+let last = 0, before = 0;
 const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 renderer.setAnimationLoop(ms => {
-  const t = ms / 1000, dt = Math.min(t - last, .05); last = t;
+  const real = Math.min(ms / 1000 - before, .05); before = ms / 1000;
+  buzz = Math.max(0, buzz - real / 14); pep = ease(pep, THREE.MathUtils.smoothstep(buzz, 0, .4), 3, real); // a zin: fourteen seconds, fading at the end
+  const dt = real * (1 + .35 * pep), t = last + dt; last = t; // and the whole world hurries up
   const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0;
   const go = on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS'), turn = on('ArrowLeft', 'KeyA') - on('ArrowRight', 'KeyD');
   if (go || turn) moved = true;
-  if (sipping < 0 && t > nextSip) drink();
+  if (sipping < 0 && t > nextSip) ride.cart && treat === 'sip' ? zin() : drink(); // in the cart, turn and turn about
   if (sipping >= 0) { // up, three gulps, down
-    const was = sipping; sipping += dt; ride.sip = THREE.MathUtils.smoothstep(sipping, 0, .9) * (1 - THREE.MathUtils.smoothstep(sipping, 2.4, 3.3));
-    if (was < 1 && sipping >= 1) { if (ride.cart) { zins++; buzz = 1; } else { sips++; level += (1 - level) * .06; } tally(); } if (sipping > 3.3) { sipping = -1; ride.sip = 0; nextSip = t + 14; }
+    const was = sipping, cup = ride.cart && treat === 'sip', gulp = cup ? 1.4 : 1, long = cup ? 3.8 : 3.3; sipping += dt; ride.beer = cup ? sipping : -1; ride.sip = cup ? 0 : THREE.MathUtils.smoothstep(sipping, 0, .9) * (1 - THREE.MathUtils.smoothstep(sipping, 2.4, 3.3));
+    if (was < gulp && sipping >= gulp) { const k = 1 + pep; if (treat === 'zin') { zins++; buzz = 1; level += (1 - level) * .1 * k; } else { sips++; level += (1 - level) * .06 * k; } tally(); } // zins hit harder, and everything hits harder on one
+    if (sipping > long) { sipping = ride.beer = -1; ride.sip = 0; nextSip = t + 14; }
   }
   tipsy = ease(tipsy, level, 1.2, dt);
   const sway = calm.matches ? .2 : 1; if (tipsy > .15 && t > hiccup) { hiccup = t + 5 + 14 * (1 - tipsy) * (.5 + Math.random()); shake += 5 * sway; }
@@ -205,10 +213,9 @@ renderer.setAnimationLoop(ms => {
   if (down) { down = Math.max(0, down - dt); keys.size && (ride.lean = 0); } // on the ground: nothing you press helps
   const slow = 5 - 3 * tipsy;
   ride.lean = ease(ride.lean, down ? 0 : go, slow, dt);
-  buzz = Math.max(0, buzz - dt / 12); // a zin: twelve seconds of feeling fast
-  const top = ride.cart ? 10 + 4 * buzz : 8; // 8 m/s is 18 mph
-  ride.speed = Math.max(ride.cart ? -3 : -1.5, Math.min(Math.max(top, ride.speed - 6 * dt), ride.speed + (ride.lean * (ride.cart ? 4 + 3 * buzz : 3.2) - ride.speed * .25) * dt));
-  const fov = 88 + 7 * buzz * (calm.matches ? 0 : 1); if (Math.abs(fov - camera.fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const top = ride.cart ? 10 + 3 * pep : 8; // 8 m/s is 18 mph
+  ride.speed = Math.max(ride.cart ? -3 : -1.5, Math.min(Math.max(top, ride.speed - 6 * dt), ride.speed + (ride.lean * (ride.cart ? 4 + 3 * pep : 3.2) - ride.speed * .25) * dt));
+  const fov = 88 + 7 * pep * (calm.matches ? 0 : 1); if (Math.abs(fov - camera.fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   ride.roll = ease(ride.roll, (down ? 0 : turn) * Math.min(1, Math.abs(ride.speed) / 2), slow, dt);
   ride.heading += ride.roll * (ride.cart ? 1.25 * Math.sign(ride.speed) : 1.1) * dt;
   const drunk = (1 + 6 * tipsy) * (.05 * Math.sin(t * .83) + .035 * Math.sin(t * 1.9 + 1)); // you have had a few
@@ -226,7 +233,7 @@ renderer.setAnimationLoop(ms => {
   if (news.dodged) { dodged += news.dodged; tally(); }
   if (news.hit && ride.cart) { const k = news.hit, v = 2 + .5 * k.speed; thrown.x = -Math.sin(k.heading) * v; thrown.z = -Math.cos(k.heading) * v; ride.speed *= -.3; shake += 9; safe = t + 2; bumps++; tally(); sound.crunch(); }
   else if (news.hit) { // off you go
-    const k = news.hit, fx = -Math.sin(k.heading), fz = -Math.cos(k.heading), v = 3 + k.speed; thrown.x = fx * v; thrown.z = fz * v; down = 3; safe = t + 6; ride.speed = 0; sipping = -1; ride.sip = 0; flattened++; tally(); sound.crunch();
+    const k = news.hit, fx = -Math.sin(k.heading), fz = -Math.cos(k.heading), v = 3 + k.speed; thrown.x = fx * v; thrown.z = fz * v; down = 3; safe = t + 6; ride.speed = 0; sipping = ride.beer = -1; ride.sip = 0; flattened++; tally(); sound.crunch();
     fell = fx * Math.cos(ride.heading) - fz * Math.sin(ride.heading) > 0 ? -1 : 1; // over the way it pushed you
   }
   const flatOut = down ? THREE.MathUtils.smoothstep(3 - down, 0, .35) * THREE.MathUtils.smoothstep(down, 0, .9) * (calm.matches ? .25 : 1) : 0;
@@ -236,7 +243,7 @@ renderer.setAnimationLoop(ms => {
   camera.position.copy(rider.update(ride, t, dt)).applyMatrix4(rider.group.matrixWorld);
   // Shadows follow you, in whole steps so their edges do not crawl.
   light.target.position.set(Math.round(ride.x / 4) * 4, 3, Math.round(ride.z / 4) * 4); light.position.copy(light.target.position).addScaledVector(sun, 200);
-  camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble * (ride.cart ? .4 : 1) + .0025 * buzz * sway * Math.sin(t * 47), 'YXZ');
+  camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble * (ride.cart ? .4 : 1) + .0025 * pep * sway * Math.sin(t * 47), 'YXZ');
   camera.quaternion.premultiply(rider.group.quaternion);
   pitts.update(t + 8, dt);
   see(t);
