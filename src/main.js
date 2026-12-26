@@ -4,6 +4,8 @@ import { HELIPAD, RUNWAY, SUN } from './field.js';
 import { APRONS, CORE, GRASS, ROADS, TAXI_LINES } from './map.js';
 import { makeRiver } from './river.js';
 import { pittsModel } from './pitts.js';
+import { makeHints } from './hints.js';
+import { makeTilt } from './tilt.js';
 import { makeRider } from './rider.js';
 import { makePitts } from './aerobatics.js';
 import { makeCarts, ownCart } from './carts.js';
@@ -122,7 +124,7 @@ const score = document.getElementById('score'); let crunched = 0, wobble = 0, sh
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, sound.start); // browsers want a click or a key first
 
 // Riding: up and down lean the board to speed up and brake, left and right carve. Dragging only turns your head.
-const ride = { x: 30, z: -82.5, jolt: 0, heading: Math.PI / 2 - .2, speed: 0, lean: 0, roll: 0 }, look = { yaw: 0, pitch: -.5 }, keys = new Set();
+const ride = { cart: true, x: 30, z: -82.5, jolt: 0, heading: Math.PI / 2 - .2, speed: 0, lean: 0, roll: 0 }, look = { yaw: 0, pitch: -.3 }, keys = new Set();
 addEventListener('keydown', e => { if (e.code.startsWith('Arrow')) e.preventDefault(); keys.add(e.code); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 for (const b of document.querySelectorAll('#pad button[value]')) { // the same keys, for thumbs
   b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(b.value); }); for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => keys.delete(b.value));
@@ -140,13 +142,21 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let sips = 0, level = 0, tipsy = 0, finger = -9, out = -1, elsewhere = false, blackouts = 0, sipping = -1, nextSip = 9, hiccup = 20, dodged = 0, flattened = 0, down = 0, safe = 0, moved = false, fell = 1; const thrown = { x: 0, z: 0 };
 const drink = () => { if (sipping < 0 && !down) sipping = 0; };
 addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: drink, KeyT: toggle, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (!e.repeat) act(); } });
-for (const [id, act] of [['sip', drink], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap]]) document.getElementById(id).addEventListener('click', act);
+for (const [id, act] of [['sip', drink], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap]]) { // at once, since a second finger never gets a click while the first is on the gas; click is for keyboards
+  const b = document.getElementById(id); b.addEventListener('pointerdown', act); b.addEventListener('click', e => { if (!e.detail) act(); });
+}
+document.getElementById('pad').addEventListener('contextmenu', e => e.preventDefault()); const tilt = makeTilt(document.getElementById('tilt'));
 let zins = 0, buzz = 0, bumps = 0;
 /** Between the Onewheel and a golf cart of your own. */
 function swap() {
   if (down || out >= 0) return; ride.cart = !ride.cart; look.pitch = ride.cart ? -.3 : -.5; sipping = -1; ride.sip = 0; nextSip = last + (ride.cart ? 4 : 10); ride.speed *= .5;
+  makeRoom();
+}
+function makeRoom() {
+  document.getElementById('sip').lastChild.data = ride.cart ? 'zin' : 'sip';
   for (let k = 0; ride.cart && blocked(ride.x, ride.z, 1.2) && k < 400; k++) { const a = k * 2.4, d = .02 * k, x = ride.x + d * Math.cos(a), z = ride.z + d * Math.sin(a); if (!blocked(x, z, 1.2)) { ride.x = x; ride.z = z; } } // a cart needs more room
 }
+makeRoom(); // you start in the cart
 function toggle() { level = level > .4 ? 0 : .8; } // sober, or hammered; sips carry on from there
 function flipOff() { finger = last; }
 function blackOut() { if (out < 0) { out = 0; elsewhere = false; } } // lights out, and you come to somewhere else
@@ -178,13 +188,14 @@ canvas.addEventListener('pointermove', e => {
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; ride.narrow = Math.min(1, camera.aspect); camera.updateProjectionMatrix(); const d = renderer.getDrawingBufferSize(new THREE.Vector2()); target.setSize(d.x, d.y); pitts.smoke.px.value = d.y / 2; }
 addEventListener('resize', size); size();
 
+const hints = makeHints(rider, camera);
 let last = 0;
 const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
 renderer.setAnimationLoop(ms => {
   const t = ms / 1000, dt = Math.min(t - last, .05); last = t;
   const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0;
-  const go = on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS'), turn = on('ArrowLeft', 'KeyA') - on('ArrowRight', 'KeyD');
-  if (go || turn) moved = true;
+  const go = on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS'), steer = on('ArrowLeft', 'KeyA') - on('ArrowRight', 'KeyD'), turn = steer || tilt();
+  if (go || steer) moved = true;
   if (sipping < 0 && t > nextSip) drink();
   if (sipping >= 0) { // up, three gulps, down
     const was = sipping; sipping += dt; ride.sip = THREE.MathUtils.smoothstep(sipping, 0, .9) * (1 - THREE.MathUtils.smoothstep(sipping, 2.4, 3.3));
@@ -234,6 +245,7 @@ renderer.setAnimationLoop(ms => {
   light.target.position.set(Math.round(ride.x / 4) * 4, 3, Math.round(ride.z / 4) * 4); light.position.copy(light.target.position).addScaledVector(sun, 200);
   camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble * (ride.cart ? .4 : 1) + .0025 * buzz * sway * Math.sin(t * 47), 'YXZ');
   camera.quaternion.premultiply(rider.group.quaternion);
+  hints(ride.cart, down > 0 || out >= 0, dt);
   pitts.update(t + 8, dt);
   see(t);
 });

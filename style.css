@@ -6,8 +6,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; }
 #pad { display: none; }
 @media (pointer: coarse) {
   #help { display: none; }
-  #pad { position: fixed; left: 12px; right: 12px; bottom: calc(28px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(20, 1fr); gap: 8px; }
-  #pad button { grid-column: span 4; }
-  #pad button[value] { grid-column: span 5; }
-  #pad button { height: 54px; border: 1px solid #fff6; border-radius: 10px; background: #0005; color: #fff3dc; font-size: 22px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #pad { position: fixed; left: 12px; right: 12px; bottom: calc(26px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #commands, #drive { display: flex; justify-content: space-between; gap: 6px; }
+  #commands { justify-content: center; }
+  #pad button { pointer-events: auto; box-sizing: border-box; padding: 0; border: 1px solid #fff6; border-radius: 10px; background: #0005; color: #fff3dc; font: 600 17px/1 system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #pad button:active { background: #fff4; }
+  #commands button { flex: 0 1 56px; height: 44px; font-size: 10px; } #commands i { display: block; margin-bottom: 4px; font: 18px/1 system-ui, sans-serif; }
+  #drive button { flex: 0 1 84px; height: 58px; }
+  #drive [value=ArrowDown] { margin-left: auto; }
+  #tilt[aria-pressed=true] { border-color: #ffd27a; background: #ffb84055; }
+  .tilting #drive [value=ArrowLeft], .tilting #drive [value=ArrowRight] { display: none; }
+  .tilting #drive button { flex-basis: 110px; } .tilting #drive [value=ArrowDown] { margin-left: 0; }
 }
+#hint { position: fixed; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; opacity: 0; transition: opacity .3s; pointer-events: none; font: 600 15px/1.2 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #000, 0 0 8px #0008; white-space: nowrap; }
+#hint.on { opacity: .8; }
+#hint .keys { animation: nudge 1.6s ease-in-out infinite; }
+#hint .arrows { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; } #hint .arrows kbd:first-child { grid-column: 2; } #hint .arrows kbd:nth-child(2) { grid-column: 1; }
+#hint kbd { display: block; box-sizing: border-box; min-width: 40px; height: 40px; padding: 0 12px; text-align: center; font: 600 18px/34px system-ui, sans-serif; color: #fff; background: linear-gradient(#ffffff4d, #ffffff24); border: 1.5px solid #ffffffb0; border-bottom-width: 5px; border-radius: 8px; box-shadow: 0 3px 8px #0006; }
+#hint .arrows kbd { min-width: 32px; height: 32px; padding: 0; font-size: 12px; line-height: 26px; }
+#hint.pressed .keys { animation: none; } #hint.pressed kbd { border-bottom-width: 1.5px; translate: 0 3px; background: #ffffff80; }
+@keyframes nudge { 0%, 70%, 100% { translate: 0 0; } 82% { translate: 0 3px; } }
+@media (prefers-reduced-motion: reduce) { #hint .keys { animation: none; } }
+@media (pointer: coarse) { #hint { display: none; } }

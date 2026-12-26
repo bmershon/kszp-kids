@@ -194,8 +194,9 @@ export function makeRider(envMap, canMaterial, cart) {
     add(hand, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 10), flesh); add(hand, new THREE.SphereGeometry(r, 12, 10), flesh, pts[8].x, pts[8].y, pts[8].z);
   }
   { const pts = []; for (let k = 0; k <= 6; k++) { const a = Math.PI / 2 - .3 - k / 6 * 1.35; pts.push(V(.043 * Math.cos(a), .0 + .036 * k / 6, .043 * Math.sin(a))); } add(hand, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, .0098, 10), flesh); add(hand, new THREE.SphereGeometry(.0098, 12, 10), flesh, pts[6].x, pts[6].y, pts[6].z); }
-  { // the other hand has one thing to say; you see the palm side, everyone else gets the back
-    const bone = (points, r) => { add(hand2, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => V(...p))), 20, r, 12), flesh); for (const p of [points[0], points.at(-1)]) add(hand2, new THREE.SphereGeometry(r, 14, 10), flesh, ...p); };
+  { // the other hand has one thing to say; you see the palm side, everyone else gets the back.
+    // Points are written for a left hand and mirrored: it is your right, so the thumb is on the right.
+    const bone = (points, r) => { points = points.map(([x, y, z]) => [-x, y, z]); add(hand2, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => V(...p))), 20, r, 12), flesh); for (const p of [points[0], points.at(-1)]) add(hand2, new THREE.SphereGeometry(r, 14, 10), flesh, ...p); };
     add(hand2, new THREE.SphereGeometry(.045, 22, 16), flesh, 0, -.005, 0).scale.set(.98, 1.08, .42);
     for (const [x, y, r] of [[-.032, .036, .0098], [.013, .041, .0104], [.033, .034, .0088]]) bone([[x, y - .006, -.004], [x, y + .018, .004], [x, y + .017, .024], [x, y - .004, .033], [x, y - .02, .024]], r);
     bone([[-.01, .034, -.004], [-.0105, .07, -.003], [-.011, .098, -.004], [-.011, .122, -.002]], .0106); // that one
@@ -281,5 +282,13 @@ export function makeRider(envMap, canMaterial, cart) {
     return eye;
   }
   let popped = 0;
-  return { group, update };
+  /** Where things are, in the rider's own space, for the key hints. */
+  function spot(name, out) {
+    const driving = cart.group.visible;
+    if (name === 'held') return out.copy(hand.position).add(d.set(0, driving ? .14 : .165, 0));
+    if (name === 'wheel') return out.copy(cart.wheel.parent.position).add(d.set(0, .06, 0));
+    if (name === 'right') return hand2.visible ? out.copy(hand2.position).add(d.set(.13, 0, 0)) : driving ? out.copy(grip.position).add(d.set(.1, .08, 0)) : out.set(eye.x + .25, eye.y - .3, eye.z - .42);
+    return driving ? out.set(.12, .75, -.6) : out.set(0, .25, name === 'board' ? -.55 : -.2);
+  }
+  return { group, update, spot };
 }
