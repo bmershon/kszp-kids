@@ -3,6 +3,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; use
 #help { position: fixed; left: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #score { position: fixed; right: 16px; top: calc(12px + env(safe-area-inset-top)); margin: 0; font: 600 18px/1.4 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #credit { position: fixed; right: 8px; bottom: calc(4px + env(safe-area-inset-bottom)); margin: 0; font: 11px system-ui, sans-serif; color: #fffb; text-shadow: 0 1px 2px #000; } #credit a { color: inherit; }
+#mute { position: fixed; left: 12px; top: calc(10px + env(safe-area-inset-top)); width: 44px; height: 44px; padding: 0; border: 1px solid #fff6; border-radius: 10px; background: #0005; color: #fff3dc; font: 20px/1 system-ui, sans-serif; cursor: pointer; }
 #pad { display: none; }
 @media (pointer: coarse) {
   #help { display: none; }
@@ -29,5 +30,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; use
 @keyframes nudge { 0%, 70%, 100% { translate: 0 0; } 82% { translate: 0 3px; } }
 @media (prefers-reduced-motion: reduce) { #hint .keys { animation: none; } }
 @media (pointer: coarse) { #hint { display: none; } }
-@media (pointer: coarse) and (orientation: landscape) { #commands { position: fixed; left: 12px; top: calc(10px + env(safe-area-inset-top)); } #commands button { flex: none; width: 50px; } } /* off your hands */
+@media (pointer: coarse) and (orientation: landscape) { #commands { position: fixed; left: 12px; top: calc(10px + env(safe-area-inset-top)); } #commands button { flex: none; width: 50px; } #mute { top: calc(62px + env(safe-area-inset-top)); } } /* off your hands */
 #loading { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; font: 600 18px/1.4 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #0008; background: linear-gradient(#5f83b8, #cfae8a 52%, #e8b878 56%, #3a3f49 56.5%, #23262d); transition: opacity .4s; } #loading.done { opacity: 0; pointer-events: none; }

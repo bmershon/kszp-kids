@@ -2,11 +2,28 @@
 
 **[Play it here](https://bmershon.github.io/kszp-kids/)**, on a computer or a phone.
 
+![Flipping the bird while seeing double: two hands, two trees of beer cans, three beers](screenshots/drunk-hello.jpg)
+
 Christmas at Santa Paula Airport, at golden hour, on a Onewheel, beer in hand. The whole field is buried in empty, crumpled beer cans, some hangars are open, and a Pitts is putting on a show overhead.
 
 So far: the real airport layout, cans to crunch and kick, your own legs on the board, golf carts to dodge, one Pitts flying aerobatics, and a beer that slowly gets the better of you. What is planned is in [CLAUDE.md](CLAUDE.md).
 
-Up and down arrows lean to speed up and brake, left and right carve, dragging looks around. You start in a golf cart; C swaps to the Onewheel and back, Q takes a sip (in the cart, from the can in the cup holder), E pops a zin in the cart (richer colors and a faster world for a while, and drunker sooner; on the Onewheel E sips too), T toggles drunk, Enter gives the finger, space blacks you out and you come to somewhere else. You can also click or tap the beer, the tin or your hand. A ghosted key next to each thing shows what to press next. On a phone, tilt to steer (or switch tilt off for arrows) and use the on-screen buttons for the rest. Each load starts you somewhere new on the field; `?at=x,z,degrees` picks the spot. Phones get a lighter version with fewer cans; `?lite=1` or `?lite=0` picks one by hand.
+## A few holiday snaps
+
+| | |
+|---|---|
+| ![Flipping the bird with one hand, popping a zin with the other](screenshots/zin-hello.jpg)<br>Multitasking. | ![A blurry beer on its way up](screenshots/drunk-sip.jpg)<br>This one will fix it. |
+| ![Flipping the bird as a red golf cart squeezes past](screenshots/passing-cart.jpg)<br>Season's greetings to passing traffic. | ![The runway number, twice, from a Onewheel](screenshots/drunk-runway.jpg)<br>Cleared to land on either Runway 22. |
+
+## On your phone
+
+<img src="screenshots/home-screen-icon.png" width="128" alt="Home screen icon: a smashed beer can over the letters SZP"> &nbsp; <img src="screenshots/phone.jpg" width="240" alt="Drunk in a golf cart on a phone, with buttons along the bottom">
+
+Open the link and use "Add to Home Screen" to get the smashed can.
+
+## How to drive
+
+Up and down arrows lean to speed up and brake, left and right carve, dragging looks around. You start in a golf cart; C swaps to the Onewheel and back, Q takes a sip (in the cart, from the can in the cup holder), E pops a zin in the cart (richer colors and a faster world for a while, and drunker sooner; on the Onewheel E sips too), T toggles drunk, Enter gives the finger, corner hard in the cart and it goes up on two wheels (tap the steering to balance there, let go to drop back; go too hard and it flips and you black out), space blacks you out and you come to somewhere else, M (or the speaker button) mutes. You can also click or tap the beer, the tin or your hand. A ghosted key next to each thing shows what to press next. On a phone, tilt to steer (or switch tilt off for arrows) and use the on-screen buttons for the rest. Each load starts you somewhere new on the field; `?at=x,z,degrees` picks the spot. Phones get a lighter version with fewer cans; `?lite=1` or `?lite=0` picks one by hand.
 
 The layout in `src/map.js` is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. Runway markings, grass, roof colors and the riverbed follow USGS aerial imagery (public domain). Hangar heights, doors and signs are made up.
 

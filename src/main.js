@@ -7,6 +7,7 @@ import { makeRiver } from './river.js';
 import { pittsModel } from './pitts.js';
 import { makeHints } from './hints.js';
 import { makeReach } from './reach.js';
+import { makeTip, place } from './tip.js';
 import { makeTilt } from './tilt.js';
 import { makeRider } from './rider.js';
 import { makePitts } from './aerobatics.js';
@@ -133,7 +134,7 @@ const trees = airport.props.map(([x, z], n) => {
 pitts.smoke.color.value.set('#f3e6d6');
 const rider = makeRider(environment, cans.material, ownCart(environment, cans.material)); scene.add(rider.group);
 const score = document.getElementById('score'); let crunched = 0, wobble = 0, shake = 0;
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, sound.start); // browsers want a click or a key first
+for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(e, sound.start); // browsers want a click or a key first
 
 // Riding: up and down lean the board to speed up and brake, left and right carve. Dragging only turns your head.
 const ride = { cart: true, x: 30, z: -82.5, jolt: 0, heading: Math.PI / 2 - .2, speed: 0, lean: 0, roll: 0, beer: -1 }, look = { yaw: 0, pitch: -.3 }, keys = new Set();
@@ -153,28 +154,32 @@ const carts = makeCarts(scene, environment, airport.props, ride.x, ride.z);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let sips = 0, level = 0, tipsy = 0, finger = -9, out = -1, elsewhere = false, blackouts = 0, sipping = -1, nextSip = 9, hiccup = 20, dodged = 0, flattened = 0, down = 0, safe = 0, moved = false, fell = 1; const thrown = { x: 0, z: 0 };
 let treat = 'sip'; // what is on its way to your mouth: a sip, or in the cart a zin
-const take = what => { if (sipping < 0 && !down && last - finger > 2.1) { treat = what; sipping = 0; } };
+const take = what => { if (sipping < 0 && !down && !tip.over && last - finger > 2.1) { treat = what; sipping = 0; } };
 const drink = () => take('sip'), zin = () => { if (ride.cart) take('zin'); }, usual = () => ride.cart ? zin() : drink();
-addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: usual, KeyQ: drink,  KeyT: toggle, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (!e.repeat) act(); } });
-for (const [id, act] of [['sip', drink], ['zin', zin], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap]]) { // at once, since a second finger never gets a click while the first is on the gas; click is for keyboards
+addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: usual, KeyQ: drink,  KeyT: toggle, KeyM: mute, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (!e.repeat) act(); } });
+for (const [id, act] of [['sip', drink], ['zin', zin], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap], ['mute', mute]]) { // at once, since a second finger never gets a click while the first is on the gas; click is for keyboards
   const b = document.getElementById(id); b.addEventListener('pointerdown', act); b.addEventListener('click', e => { if (!e.detail) act(); });
 }
+const tip = makeTip(); let spills = 0; // your cart on two wheels, or none
 let zins = 0, buzz = 0, pep = 0, bumps = 0; // buzz runs from 1 to 0 after a zin; pep is what you feel of it
 const pad = document.getElementById('pad'), tilt = makeTilt(document.getElementById('tilt')); pad.addEventListener('contextmenu', e => e.preventDefault());
 /** Between the Onewheel and a golf cart of your own. */
 function swap() {
-  if (down || out >= 0) return; ride.cart = !ride.cart; look.pitch = ride.cart ? -.3 : -.5; sipping = ride.beer = -1; ride.sip = 0; nextSip = last + (ride.cart ? 4 : 10); ride.speed *= .5; pad.classList.toggle('board', !ride.cart);
+  if (down || out >= 0) return; ride.cart = !ride.cart; tip.reset(); look.pitch = ride.cart ? -.3 : -.5; sipping = ride.beer = -1; ride.sip = 0; nextSip = last + (ride.cart ? 4 : 10); ride.speed *= .5; pad.classList.toggle('board', !ride.cart);
   makeRoom();
 }
 function makeRoom() {
   for (let k = 0; ride.cart && blocked(ride.x, ride.z, 1.2) && k < 400; k++) { const a = k * 2.4, d = .02 * k, x = ride.x + d * Math.cos(a), z = ride.z + d * Math.sin(a); if (!blocked(x, z, 1.2)) { ride.x = x; ride.z = z; } } // a cart needs more room
 }
 makeRoom(); // you start in the cart
+function mute() { sound.mute(); showMute(); }
+function showMute() { const b = document.getElementById('mute'); b.setAttribute('aria-pressed', sound.muted()); b.textContent = sound.muted() ? '🔇' : '🔊'; }
+showMute();
 function toggle() { level = level > .4 ? 0 : .8; } // sober, or hammered; sips carry on from there
 function flipOff() { finger = last + (ride.beer >= 0 ? 3.8 - ride.beer : 0); } // that hand puts the beer down first
 function blackOut() { if (out < 0) { out = 0; elsewhere = false; } } // lights out, and you come to somewhere else
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
-const tally = () => { score.textContent = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : ''].filter(Boolean).join(' · '); };
+const tally = () => { score.textContent = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(spills, 'rollover'), tip.best > 1 ? `${tip.best.toFixed(1)} s on two wheels` : '', count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : ''].filter(Boolean).join(' · '); };
 // What you see goes through your eyes last.
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4, stencilBuffer: true }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, pep: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 } },
   vertexShader: 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -219,7 +224,7 @@ renderer.setAnimationLoop(ms => {
   buzz = Math.max(0, buzz - real / 14); pep = ease(pep, THREE.MathUtils.smoothstep(buzz, 0, .4), 3, real); // a zin: fourteen seconds, fading at the end
   const dt = real * (1 + .35 * pep), t = last + dt; last = t; // and the whole world hurries up
   const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0;
-  const go = on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS'), steer = on('ArrowLeft', 'KeyA') - on('ArrowRight', 'KeyD'), turn = steer || tilt();
+  const go = on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS'), steer = on('ArrowLeft', 'KeyA') - on('ArrowRight', 'KeyD'), turn = tip.over ? 0 : steer || tilt();
   if (go || steer) moved = true;
   if (sipping < 0 && t > nextSip) ride.cart && treat === 'sip' ? zin() : drink(); // in the cart, turn and turn about
   if (sipping >= 0) { // up, three gulps, down
@@ -231,18 +236,22 @@ renderer.setAnimationLoop(ms => {
   const sway = calm.matches ? .2 : 1; if (tipsy > .15 && t > hiccup) { hiccup = t + 5 + 14 * (1 - tipsy) * (.5 + Math.random()); shake += 5 * sway; }
   if (out >= 0) {
     out += dt; eyes.uniforms.lids.value = THREE.MathUtils.smoothstep(out, 0, .8) * (1 - .75 * THREE.MathUtils.smoothstep(out, 1.9, 2.3) + .55 * THREE.MathUtils.smoothstep(out, 2.4, 2.7)) * (1 - THREE.MathUtils.smoothstep(out, 2.9, 3.9)); // one slow blink on the way back
-    if (out > 1 && !elsewhere) { elsewhere = true; Object.assign(ride, randomStart(airport.props, [ride.x, ride.z]), { speed: 0, roll: 0, lean: 0 }); thrown.x = thrown.z = 0; down = 0; look.yaw = 0; safe = t + 6; blackouts++; tally(); }
+    if (out > 1 && !elsewhere) { elsewhere = true; Object.assign(ride, randomStart(airport.props, [ride.x, ride.z]), { speed: 0, roll: 0, lean: 0 }); thrown.x = thrown.z = 0; down = 0; tip.reset(); look.yaw = 0; safe = t + 6; blackouts++; tally(); }
     if (out > 3.9) { out = -1; eyes.uniforms.lids.value = 0; }
   }
   const up = t - finger; ride.flip = THREE.MathUtils.smoothstep(up, 0, .22) * (1 - THREE.MathUtils.smoothstep(up, 1.7, 2.1));
   if (down) { down = Math.max(0, down - dt); keys.size && (ride.lean = 0); } // on the ground: nothing you press helps
   const slow = 5 - 3 * tipsy;
-  ride.lean = ease(ride.lean, down ? 0 : go, slow, dt);
+  ride.lean = ease(ride.lean, down || tip.over ? 0 : go, slow, dt);
   const top = ride.cart ? 10 + 3 * pep : 8; // 8 m/s is 18 mph
   ride.speed = Math.max(ride.cart ? -3 : -1.5, Math.min(Math.max(top, ride.speed - 6 * dt), ride.speed + (ride.lean * (ride.cart ? 4 + 3 * pep : 3.2) - ride.speed * .25) * dt));
   const fov = 88 + 24 * (1 - ride.narrow) + 7 * pep * (calm.matches ? 0 : 1); if (Math.abs(fov - camera.fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  ride.roll = ease(ride.roll, (down ? 0 : turn) * Math.min(1, Math.abs(ride.speed) / 2), slow, dt);
-  ride.heading += ride.roll * (ride.cart ? 1.25 * Math.sign(ride.speed) : 1.1) * dt;
+  ride.roll = ease(ride.roll, (down ? 0 : turn) * Math.min(1, Math.abs(ride.speed) / 2), ride.cart && Math.abs(tip.angle) > .1 && turn * Math.sign(ride.roll) < Math.abs(ride.roll) ? 22 : slow, dt); // up on two wheels, letting go lets go at once
+  const yaw = ride.cart ? tip.turn(ride.roll * 1.25 * Math.sign(ride.speed), ride.speed) : ride.roll * 1.1; ride.heading += yaw * dt;
+  if (ride.cart) {
+    const what = tip.update(yaw, ride.speed, tipsy, t, dt); if (tip.over) { ride.speed *= Math.exp(-2.6 * dt); blackOut(); } // slides to a stop on its side while you go out
+    if (what === 'over') { spills++; shake += 14; safe = t + 6; sipping = ride.beer = -1; ride.sip = 0; sound.crunch(); tally(); } else if (what) { shake += 8; tally(); }
+  }
   const drunk = (1 + 6 * tipsy) * (.05 * Math.sin(t * .83) + .035 * Math.sin(t * 1.9 + 1)); // you have had a few
   ride.heading += drunk * Math.min(1, Math.abs(ride.speed) / 3) * dt;
   const wide = ride.cart ? 1.1 : .6, nx = ride.x + (thrown.x - Math.sin(ride.heading) * ride.speed) * dt, nz = ride.z + (thrown.z - Math.cos(ride.heading) * ride.speed) * dt; thrown.x *= Math.exp(-3 * dt); thrown.z *= Math.exp(-3 * dt);
@@ -256,7 +265,7 @@ renderer.setAnimationLoop(ms => {
   if (hit.crunched) { crunched += hit.crunched; tally(); shake += (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 3) * (ride.cart ? .3 : 1); if (!ride.cart) ride.speed *= .97; sound.crunch(); }
   const news = carts.update({ x: ride.x, z: ride.z, safe: !moved || down > 0 || t < safe }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
   if (news.dodged) { dodged += news.dodged; tally(); }
-  if (news.hit && ride.cart) { const k = news.hit, v = 2 + .5 * k.speed; thrown.x = -Math.sin(k.heading) * v; thrown.z = -Math.cos(k.heading) * v; ride.speed *= -.3; shake += 9; safe = t + 2; bumps++; tally(); sound.crunch(); }
+  if (news.hit && ride.cart) { const k = news.hit, v = 2 + .5 * k.speed; thrown.x = -Math.sin(k.heading) * v; thrown.z = -Math.cos(k.heading) * v; ride.speed *= -.3; shake += 9; safe = t + 2; bumps++; tip.shove((thrown.x * Math.cos(ride.heading) - thrown.z * Math.sin(ride.heading) > 0 ? -1 : 1) * 1.5); tally(); sound.crunch(); }
   else if (news.hit) { // off you go
     const k = news.hit, fx = -Math.sin(k.heading), fz = -Math.cos(k.heading), v = 3 + k.speed; thrown.x = fx * v; thrown.z = fz * v; down = 3; safe = t + 6; ride.speed = 0; sipping = ride.beer = -1; ride.sip = 0; flattened++; tally(); sound.crunch();
     fell = fx * Math.cos(ride.heading) - fz * Math.sin(ride.heading) > 0 ? -1 : 1; // over the way it pushed you
@@ -265,11 +274,12 @@ renderer.setAnimationLoop(ms => {
   shake += (-90 * wobble - 9 * shake) * dt; wobble = Math.max(-1, Math.min(1, wobble + shake * dt)); ride.jolt = wobble; // a damped spring
   airport.update(ride.x, ride.z);
   for (const k of trees) { const close = !LITE && Math.hypot(k.x - ride.x, k.z - ride.z) < 14; k.near.visible = close; k.far.visible = !close; }
-  rider.group.position.set(ride.x, .16 * flatOut, ride.z); rider.group.rotation.set(0, ride.heading, fell * 1.32 * flatOut, 'YXZ');
+  const lean = ride.cart ? tip.angle : 0, { across, up: lift } = place(lean);
+  rider.group.position.set(ride.x + across * Math.cos(ride.heading), .16 * flatOut + lift, ride.z - across * Math.sin(ride.heading)); rider.group.rotation.set(0, ride.heading, fell * 1.32 * flatOut + lean, 'YXZ');
   camera.position.copy(rider.update(ride, t, dt)).applyMatrix4(rider.group.matrixWorld);
   // Shadows follow you, in whole steps so their edges do not crawl.
   light.target.position.set(Math.round(ride.x / 4) * 4, 3, Math.round(ride.z / 4) * 4); light.position.copy(light.target.position).addScaledVector(sun, 200);
-  camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble * (ride.cart ? .4 : 1) + .0025 * pep * sway * Math.sin(t * 47), 'YXZ');
+  camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble * (ride.cart ? .4 : 1) - (calm.matches ? .9 : .4) * lean +  .0025 * pep * sway * Math.sin(t * 47), 'YXZ');
   camera.quaternion.premultiply(rider.group.quaternion);
   reach.update(); hints.update(ride.cart, down > 0 || out >= 0, dt);
   pitts.update(t + 8, dt);
