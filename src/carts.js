@@ -70,13 +70,20 @@ function cartGeometry(i, color, yours = false) {
   return m.done();
 }
 
+const CUP = [.09, .9, -.5]; // right of the wheel, bottom of the cup
 /** The one you drive. The steering wheel is separate, so it turns. */
-export function ownCart(envMap) {
+export function ownCart(envMap, canMaterial) {
   const group = new THREE.Group(), m = new THREE.Mesh(cartGeometry(3, '#1f7a45', true), new THREE.MeshPhysicalMaterial({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 })); m.castShadow = m.receiveShadow = true; group.add(m);
   const dark = new THREE.MeshStandardMaterial({ color: '#15161a', roughness: .6 }), column = new THREE.Group(), wheel = new THREE.Group(); column.position.set(-.27, 1.08, -.3); column.rotation.x = -.9; group.add(column); column.add(wheel);
   wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.17, .014, 10, 36), dark), new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .02, 18).rotateX(Math.PI / 2), dark)); for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.165, .022, .008), dark), a = i * 2.094 + .52; s.position.set(.083 * Math.cos(a), .083 * Math.sin(a), 0); s.rotation.z = a; wheel.add(s); }
   const tire = new THREE.CylinderGeometry(.22, .22, .17, 24).rotateZ(Math.PI / 2), wheels = [[-.5, -.8], [.5, -.8], [-.5, .74], [.5, .74]].map(([a, b]) => { const w = new THREE.Mesh(tire, dark); w.position.set(a, .22, b); w.rotation.order = 'YXZ'; w.castShadow = true; group.add(w); return w; });
-  return { group, wheel, wheels };
+  // The cup holder: a deep plastic cup on a bracket off the dash, a chrome lip, and the beer that lives in it.
+  const holder = new THREE.Group(), chrome = new THREE.MeshStandardMaterial({ color: '#d5d8da', metalness: 1, roughness: .25, envMap }), part = (g, mat, x, y, z) => { const p = new THREE.Mesh(g, mat); p.position.set(x, y, z); p.castShadow = p.receiveShadow = true; holder.add(p); return p; };
+  holder.position.set(...CUP); group.add(holder);
+  part(new THREE.LatheGeometry([[0, 0], [.036, 0], [.0385, .004], [.041, .058], [.0375, .058], [.035, .006], [0, .006]].map(p => new THREE.Vector2(...p)), 40), dark, 0, 0, 0);
+  part(new THREE.TorusGeometry(.0395, .003, 8, 40).rotateX(Math.PI / 2), chrome, 0, .058, 0); part(new THREE.BoxGeometry(.036, .03, .12), dark, 0, .03, -.095);
+  const beer = part(canGeometry(0), canMaterial, 0, .0672, 0); beer.rotation.y = -.35;
+  return { group, wheel, wheels, holder, beer };
 }
 
 export function makeCarts(scene, envMap, avoid, x, z) {

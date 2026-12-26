@@ -1,4 +1,4 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 #view { display: block; width: 100%; height: 100%; touch-action: none; }
 #help { position: fixed; left: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #score { position: fixed; right: 16px; top: calc(12px + env(safe-area-inset-top)); margin: 0; font: 600 18px/1.4 system-ui, sans-serif; color: #fff3dc; text-shadow: 0 1px 3px #000; pointer-events: none; }
@@ -14,6 +14,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; }
   #commands button { flex: 0 1 56px; height: 44px; font-size: 10px; } #commands i { display: block; margin-bottom: 4px; font: 18px/1 system-ui, sans-serif; }
   #drive button { flex: 0 1 84px; height: 58px; }
   #drive [value=ArrowDown] { margin-left: auto; }
+  #pad.board #zin { display: none; }
   #tilt[aria-pressed=true] { border-color: #ffd27a; background: #ffb84055; }
   .tilting #drive [value=ArrowLeft], .tilting #drive [value=ArrowRight] { display: none; }
   .tilting #drive button { flex-basis: 110px; } .tilting #drive [value=ArrowDown] { margin-left: 0; }
@@ -28,3 +29,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2233; }
 @keyframes nudge { 0%, 70%, 100% { translate: 0 0; } 82% { translate: 0 3px; } }
 @media (prefers-reduced-motion: reduce) { #hint .keys { animation: none; } }
 @media (pointer: coarse) { #hint { display: none; } }
+@media (pointer: coarse) and (orientation: landscape) { #commands { position: fixed; left: 12px; top: calc(10px + env(safe-area-inset-top)); } } /* off your hands */

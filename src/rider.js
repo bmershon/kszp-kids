@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { canGeometry } from './cans.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TIRE = .145, DECK = .192, STANCE = .235;
-const THIGH = .455, SHIN = .435;
+const THIGH = .455, SHIN = .435, HOLD = .75; // HOLD: how far your right hand turns to take a can
 const noise = (() => { // smooth 2D value noise, the same every time
   const h = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }, k = t => t * t * (3 - 2 * t);
   return (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = k(x - i), b = k(y - j); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
@@ -203,6 +203,8 @@ export function makeRider(envMap, canMaterial, cart) {
     bone([[-.042, -.02, .008], [-.045, .004, .026], [-.024, .014, .041], [.002, .013, .043]], .0115);
   }
   for (const c of hand.children) if (c !== beer && c !== tin) grip.add(c.clone()); // a hand for the steering wheel
+  // Your right hand round the beer from the cup holder: the same hand, mirrored, with a can that is not.
+  const hand3 = new THREE.Group(), mirrored = new THREE.Group(), cold = add(hand3, canGeometry(0), canMaterial, 0, -.03, 0); mirrored.scale.x = -1; for (const c of grip.children) mirrored.add(c.clone()); hand3.add(mirrored); group.add(hand3); hand3.visible = false; cold.rotation.y = -.35 - HOLD;
   const wrist = V(), elbow = V(), shoulder = V();
   function poseArm(arm) {
     const pos = arm.geometry.attributes.position, col = arm.geometry.attributes.color, uv = arm.geometry.attributes.uv;
@@ -229,9 +231,9 @@ export function makeRider(envMap, canMaterial, cart) {
 
   const hip = V(), knee = V(), ankle = V(), pole = V(), axis = V(), eye = V();
   /** Pose for this moment. Returns where your eyes are, in the rider's own space. */
-  function update({ speed, lean, roll, jolt = 0, sip = 0, flip = 0, narrow = 1, cart: driving = false }, t, dt) {
-    board.visible = beer.visible = under.visible = !driving; cart.group.visible = tin.visible = driving; grip.visible = driving && flip < .01; pouch.visible = false;
-    if (driving) return drive({ speed, roll, jolt, sip, flip, narrow }, t, dt);
+  function update({ speed, lean, roll, jolt = 0, sip = 0, flip = 0, narrow = 1, beer: drinking = -1, cart: driving = false }, t, dt) {
+    board.visible = beer.visible = under.visible = !driving; cart.group.visible = tin.visible = driving; hand3.visible = driving && drinking >= 0; grip.visible = driving && flip < .01 && !hand3.visible; pouch.visible = false;
+    if (driving) return drive({ speed, roll, jolt, sip, flip, narrow, drinking }, t, dt);
     front.set(1, 0, 0); body.scale.setScalar(1);
     const fast = Math.min(1, Math.abs(speed) / 8), buzz = .0012 * fast * Math.sin(t * 61);
     wheel.rotation.x -= speed / TIRE * dt;
@@ -261,7 +263,7 @@ export function makeRider(envMap, canMaterial, cart) {
     return eye;
   }
   /** Behind the wheel. */
-  function drive({ speed, roll, jolt, sip, flip, narrow }, t, dt) {
+  function drive({ speed, roll, jolt, sip, flip, narrow, drinking }, t, dt) {
     const shakeY = .004 * Math.min(1, Math.abs(speed) / 4) * Math.sin(t * 31) + .012 * jolt; cart.group.position.y = shakeY; cart.group.rotation.z = -.05 * roll * Math.min(1, Math.abs(speed) / 5);
     cart.wheel.rotation.z = 1.5 * roll; cart.wheels.forEach((w, i) => { w.rotation.x -= speed / .22 * dt; if (i < 2) w.rotation.y = .4 * roll; });
     front.set(0, .5, -1).normalize(); body.position.set(-.27, .92 + shakeY, .3); body.rotation.set(0, Math.PI / 2, 0); body.scale.setScalar(.95);
@@ -278,6 +280,13 @@ export function makeRider(envMap, canMaterial, cart) {
     arm2.visible = true; hand2.visible = flip > .01; shoulder.set(eye.x + .22, eye.y - .32, eye.z + .14);
     if (flip > .01) { hand2.position.set(eye.x + .2 * narrow, eye.y - .5 + .36 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip); wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); }
     else { const a = .35 + 1.5 * roll; grip.position.set(.17 * Math.cos(a), .17 * Math.sin(a), 0).applyEuler(cart.wheel.parent.rotation).add(cart.wheel.parent.position); grip.rotation.set(-.9, .9, -.5 + roll); grip.scale.setScalar(.95); wrist.set(-.005, -.03, .075).applyEuler(grip.rotation).add(grip.position); }
+    const held = drinking > .5 && drinking < 3.3; cart.beer.visible = !held; cold.visible = held;
+    if (drinking >= 0) { // off the wheel, round the can, up, three gulps, and back in its hole
+      const s = THREE.MathUtils.smoothstep, reach = s(drinking, 0, .45) * (1 - s(drinking, 3.35, 3.8)), lift = s(drinking, .55, .75) * (1 - s(drinking, 3.05, 3.25)), up = s(drinking, .65, 1.25) * (1 - s(drinking, 2.6, 3.15));
+      hand3.position.copy(cart.beer.position).add(cart.holder.position).applyEuler(cart.group.rotation).add(cart.group.position); hand3.position.y += .03 + .07 * lift;
+      hand3.position.lerp(d.set(eye.x + .015, eye.y - .13, eye.z - .125), up).lerp(grip.position, 1 - reach);
+      hand3.rotation.set(1.15 * up, HOLD * (1 - .5 * up), -.05 * roll * (1 - up)); wrist.set(.005, -.03, .075).applyEuler(hand3.rotation).add(hand3.position);
+    }
     elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x += .1; poseArm(arm2); group.updateMatrixWorld(true);
     return eye;
   }
@@ -287,8 +296,17 @@ export function makeRider(envMap, canMaterial, cart) {
     const driving = cart.group.visible;
     if (name === 'held') return out.copy(hand.position).add(d.set(0, driving ? .14 : .165, 0));
     if (name === 'wheel') return out.copy(cart.wheel.parent.position).add(d.set(0, .06, 0));
+    if (name === 'cup') return out.copy(cart.holder.position).add(d.set(.02, .28, 0));
     if (name === 'right') return hand2.visible ? out.copy(hand2.position).add(d.set(.13, 0, 0)) : driving ? out.copy(grip.position).add(d.set(.1, .08, 0)) : out.set(eye.x + .25, eye.y - .3, eye.z - .42);
     return driving ? out.set(.12, .75, -.6) : out.set(0, .25, name === 'board' ? -.55 : -.2);
   }
-  return { group, update, spot };
+  const flesh1 = hand.children.filter(c => c !== beer && c !== tin), tinParts = []; tin.traverse(m => { if (m.isMesh && m.geometry.type !== 'CapsuleGeometry') tinParts.push(m); });
+  const fingers = [...hand2.children], wheelHand = [...grip.children], holding = [...mirrored.children];
+  /** What you can click, and what each one does. An empty hand says hello; a hand with something in it uses it, unless it is your only one. */
+  function things() {
+    const driving = cart.group.visible, list = driving ? [{ name: 'zin', meshes: tinParts }, cold.visible && hand3.visible ? { name: 'sip', meshes: [cold] } : { name: 'sip', meshes: [cart.beer] }] : [{ name: 'sip', meshes: [beer] }, { name: 'hello', meshes: flesh1 }];
+    if (hand2.visible) list.push({ name: 'hello', meshes: fingers }); else if (driving) list.push({ name: 'hello', meshes: hand3.visible ? holding : wheelHand });
+    return list;
+  }
+  return { group, update, spot, things };
 }
