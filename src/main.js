@@ -122,7 +122,7 @@ const score = document.getElementById('score'); let crunched = 0, wobble = 0, sh
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, sound.start); // browsers want a click or a key first
 
 // Riding: up and down lean the board to speed up and brake, left and right carve. Dragging only turns your head.
-const ride = { x: 30, z: -82.5, jolt: 0, heading: Math.PI / 2 - .2, speed: 0, lean: 0, roll: 0 }, look = { yaw: 0, pitch: -.5 }, keys = new Set();
+const ride = { cart: true, x: 30, z: -82.5, jolt: 0, heading: Math.PI / 2 - .2, speed: 0, lean: 0, roll: 0 }, look = { yaw: 0, pitch: -.3 }, keys = new Set();
 addEventListener('keydown', e => { if (e.code.startsWith('Arrow')) e.preventDefault(); keys.add(e.code); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 for (const b of document.querySelectorAll('#pad button[value]')) { // the same keys, for thumbs
   b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(b.value); }); for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => keys.delete(b.value));
@@ -145,8 +145,12 @@ let zins = 0, buzz = 0, bumps = 0;
 /** Between the Onewheel and a golf cart of your own. */
 function swap() {
   if (down || out >= 0) return; ride.cart = !ride.cart; look.pitch = ride.cart ? -.3 : -.5; sipping = -1; ride.sip = 0; nextSip = last + (ride.cart ? 4 : 10); ride.speed *= .5;
+  makeRoom();
+}
+function makeRoom() {
   for (let k = 0; ride.cart && blocked(ride.x, ride.z, 1.2) && k < 400; k++) { const a = k * 2.4, d = .02 * k, x = ride.x + d * Math.cos(a), z = ride.z + d * Math.sin(a); if (!blocked(x, z, 1.2)) { ride.x = x; ride.z = z; } } // a cart needs more room
 }
+makeRoom(); // you start in the cart
 function toggle() { level = level > .4 ? 0 : .8; } // sober, or hammered; sips carry on from there
 function flipOff() { finger = last; }
 function blackOut() { if (out < 0) { out = 0; elsewhere = false; } } // lights out, and you come to somewhere else
