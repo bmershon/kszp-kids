@@ -56,9 +56,9 @@ const lerp = (table, t) => { // table of [t, ...values], eased between rows
   const a = table[i - 1], b = table[i], f = THREE.MathUtils.smoothstep(t, a[0], b[0]); return a.slice(1).map((v, k) => v + (b[k + 1] - v) * f);
 };
 
-export function makeRider(envMap, canMaterial) {
+export function makeRider(envMap, canMaterial, cart) {
   const physical = o => new THREE.MeshPhysicalMaterial({ envMap, envMapIntensity: .8, side: THREE.DoubleSide, ...o });
-  const group = new THREE.Group(), board = new THREE.Group(); group.add(board); board.position.y = TIRE; // tilts about the axle
+  const group = new THREE.Group(), board = new THREE.Group(); group.add(board, cart.group); board.position.y = TIRE; // tilts about the axle
   const add = (parent, geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
 
   // --- the board ---
@@ -139,6 +139,7 @@ export function makeRider(envMap, canMaterial) {
   });
   const radius = [[0, .098], [.2, .09], [.42, .07], [.5, .068], [.6, .066], [.8, .061], [1, .066]];
   const P = V(), T = V(), A = V(), B = V(), Q = V(), d = V();
+  const front = V(1, 0, 0), pedals = shoes.map(s => { const c = s.clone(); cart.group.add(c); return c; });
   function poseLeg({ s, m, seam }, hip, knee, ankle) {
     const pos = m.geometry.attributes.position, col = m.geometry.attributes.color;
     const bend = Math.PI - d.copy(hip).sub(knee).angleTo(Q.copy(ankle).sub(knee)), e = .1; // knee turns over this much of the length
@@ -147,7 +148,7 @@ export function makeRider(envMap, canMaterial) {
       const soft = (Math.sqrt(t * t + e * e) - e) / (Math.sqrt(1 + e * e) - e), dt = t / Math.sqrt(t * t + e * e), h = (soft - t) / 2, l = (soft + t) / 2;
       P.copy(knee).multiplyScalar(1 - h - l).addScaledVector(hip, h).addScaledVector(ankle, l);
       T.copy(ankle).sub(knee).multiplyScalar((dt + 1) / 2).addScaledVector(d.copy(knee).sub(hip), (1 - dt) / 2).normalize();
-      A.set(1, 0, 0).addScaledVector(T, -T.x).normalize(); B.crossVectors(T, A); // A is the front of the leg
+      A.copy(front).addScaledVector(T, -front.dot(T)).normalize(); B.crossVectors(T, A); // A is the front of the leg
       const [r] = lerp(radius, v), nearKnee = Math.exp(-(((v - .5) / .09) ** 2)), nearHem = THREE.MathUtils.smoothstep(v, .74, .95), nearHip = 1 - THREE.MathUtils.smoothstep(v, .02, .24);
       for (let j = 0; j <= AROUND; j++, k++) {
         const a = (j % AROUND) / AROUND * 2 * Math.PI, c = Math.cos(a), q = Math.sin(a), wob = noise(c * 1.7 + 9 * s + 20, q * 1.7 + v * 5 + 20) - .5;
@@ -180,7 +181,13 @@ export function makeRider(envMap, canMaterial) {
 
   // --- your front arm, and the can you are still working on ---
   const arm = skin(44, 24, plaid), arm2 = skin(44, 24, plaid), hand2 = new THREE.Group(), hand = new THREE.Group(), flesh = physical({ color: '#c98d6c', roughness: .62, sheen: .3, sheenColor: '#ff9070', bumpMap: gritBump, bumpScale: .12 }); group.add(arm, arm2, hand, hand2);
-  add(hand, canGeometry(0), canMaterial).rotation.y = 1.2;
+  const beer = add(hand, canGeometry(0), canMaterial); beer.rotation.y = 1.2;
+  // In the cart that hand holds a tin of zins instead: same grip, a lid that flips, and a pouch that goes where they go.
+  const tin = new THREE.Group(), lid = new THREE.Group(); hand.add(tin); tin.position.y = .03; { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f6f7'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#1aa39a'; g.beginPath(); g.arc(128, 128, 122, .25, 2.9); g.fill(); g.fillStyle = '#14202a'; g.textAlign = 'center'; g.font = '900 78px Arial, sans-serif'; g.fillText('ZINS', 128, 122); g.fillStyle = '#fff'; g.font = '700 26px Arial, sans-serif'; g.fillText('COOL TAILWIND', 128, 172); g.fillText('6 MG', 128, 206);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const white = physical({ color: '#eceff0', roughness: .35, clearcoat: .4 }), face = physical({ map: t, roughness: .35, clearcoat: .4 });
+    add(tin, new THREE.CylinderGeometry(.034, .034, .014, 40, 1, true), white); add(tin, new THREE.CircleGeometry(.034, 40).rotateX(-Math.PI / 2), white, 0, -.006, 0); for (let i = 0; i < 9; i++) add(tin, new THREE.CapsuleGeometry(.004, .012, 4, 8).rotateZ(Math.PI / 2), white, .021 * Math.cos(i * .7), 0, .021 * Math.sin(i * .7)).rotation.y = -i * .7;
+    lid.position.set(0, .008, -.034); tin.add(lid); add(lid, new THREE.CylinderGeometry(.0345, .0345, .008, 40, 1, true), white, 0, .003, .034); add(lid, new THREE.CircleGeometry(.0345, 40).rotateX(-Math.PI / 2), face, 0, .007, .034); }
+  const pouch = add(group, new THREE.CapsuleGeometry(.0055, .014, 6, 12).rotateZ(Math.PI / 2), physical({ color: '#ffffff', roughness: .7 })), grip = new THREE.Group(); group.add(grip);
   const palm = add(hand, new THREE.SphereGeometry(.045, 20, 14), flesh, .002, -.006, .045); palm.scale.set(.72, .88, .36);
   for (let i = 0; i < 4; i++) { // fingers round the far side, thumb round the near one
     const y = .03 - .0215 * i, r = .0098 - .0006 * i, pts = []; for (let k = 0; k <= 8; k++) { const a = Math.PI / 2 + .55 + k / 8 * (2.35 - .12 * i), q = .041 + .003 * Math.sin(k * 1.6); pts.push(V(q * Math.cos(a), y - .004 * k / 8, q * Math.sin(a))); }
@@ -194,6 +201,7 @@ export function makeRider(envMap, canMaterial) {
     bone([[-.01, .034, -.004], [-.0105, .07, -.003], [-.011, .098, -.004], [-.011, .122, -.002]], .0106); // that one
     bone([[-.042, -.02, .008], [-.045, .004, .026], [-.024, .014, .041], [.002, .013, .043]], .0115);
   }
+  for (const c of hand.children) if (c !== beer && c !== tin) grip.add(c.clone()); // a hand for the steering wheel
   const wrist = V(), elbow = V(), shoulder = V();
   function poseArm(arm) {
     const pos = arm.geometry.attributes.position, col = arm.geometry.attributes.color, uv = arm.geometry.attributes.uv;
@@ -220,7 +228,10 @@ export function makeRider(envMap, canMaterial) {
 
   const hip = V(), knee = V(), ankle = V(), pole = V(), axis = V(), eye = V();
   /** Pose for this moment. Returns where your eyes are, in the rider's own space. */
-  function update({ speed, lean, roll, jolt = 0, sip = 0, flip = 0, narrow = 1 }, t, dt) {
+  function update({ speed, lean, roll, jolt = 0, sip = 0, flip = 0, narrow = 1, cart: driving = false }, t, dt) {
+    board.visible = beer.visible = under.visible = !driving; cart.group.visible = tin.visible = driving; grip.visible = driving && flip < .01; pouch.visible = false;
+    if (driving) return drive({ speed, roll, jolt, sip, flip, narrow }, t, dt);
+    front.set(1, 0, 0); body.scale.setScalar(1);
     const fast = Math.min(1, Math.abs(speed) / 8), buzz = .0012 * fast * Math.sin(t * 61);
     wheel.rotation.x -= speed / TIRE * dt;
     board.rotation.set(-.075 * lean + .012 * Math.sin(t * 1.7), 0, .13 * roll + .01 * Math.sin(t * 1.3)); board.position.y = TIRE + buzz + Math.max(0, jolt) * .02; board.rotation.z += jolt * .07;
@@ -248,5 +259,27 @@ export function makeRider(envMap, canMaterial) {
     }
     return eye;
   }
+  /** Behind the wheel. */
+  function drive({ speed, roll, jolt, sip, flip, narrow }, t, dt) {
+    const shakeY = .004 * Math.min(1, Math.abs(speed) / 4) * Math.sin(t * 31) + .012 * jolt; cart.group.position.y = shakeY; cart.group.rotation.z = -.05 * roll * Math.min(1, Math.abs(speed) / 5);
+    cart.wheel.rotation.z = 1.5 * roll; cart.wheels.forEach((w, i) => { w.rotation.x -= speed / .22 * dt; if (i < 2) w.rotation.y = .4 * roll; });
+    front.set(0, .5, -1).normalize(); body.position.set(-.27, .92 + shakeY, .3); body.rotation.set(0, Math.PI / 2, 0); body.scale.setScalar(.95);
+    legs.forEach((leg, i) => {
+      const x = -.27 + leg.s * .1; pedals[i].position.set(x + leg.s * .05, .405, -.62 - .03 * (i ? Math.max(0, speed / 10) : 0)); pedals[i].rotation.set(0, Math.PI / 2 - leg.s * .12, 0);
+      hip.set(x, .88 + shakeY, .22); knee.set(x + leg.s * .07, .98 + shakeY, -.22); ankle.set(x + leg.s * .05, .5 + shakeY, -.55); poseLeg(leg, hip, knee, ankle);
+    });
+    eye.set(-.27 - .03 * roll, 1.58 + shakeY, .12);
+    // Tin up, lid open, one out, lid shut.
+    const open = THREE.MathUtils.smoothstep(sip, .35, .8); lid.rotation.x = -1.9 * open;
+    hand.position.set(eye.x - .24, eye.y - .37 + .01 * Math.sin(t * 2.3), eye.z - .36).lerp(d.set(eye.x - .07, eye.y - .16, eye.z - .27), sip); hand.rotation.set(.35 + .35 * sip, -.95 + .25 * sip, .08 * Math.sin(t * 1.1) * (1 - sip));
+    popped = sip > .97 ? popped + dt : 0; if (popped > 0) { const k = Math.min(1, popped / .75); pouch.visible = k < 1; d.set(0, .035, 0).applyEuler(hand.rotation).add(hand.position); pouch.position.copy(d).lerp(Q.set(eye.x, eye.y - .1, eye.z - .06), k * k); pouch.position.y += .05 * Math.sin(Math.PI * k); pouch.rotation.set(t * 7, t * 4, 0); }
+    wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); shoulder.set(eye.x - .22, eye.y - .32, eye.z + .14); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .15; elbow.x -= .1; poseArm(arm);
+    arm2.visible = true; hand2.visible = flip > .01; shoulder.set(eye.x + .22, eye.y - .32, eye.z + .14);
+    if (flip > .01) { hand2.position.set(eye.x + .2 * narrow, eye.y - .5 + .36 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip); wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); }
+    else { const a = .35 + 1.5 * roll; grip.position.set(.17 * Math.cos(a), .17 * Math.sin(a), 0).applyEuler(cart.wheel.parent.rotation).add(cart.wheel.parent.position); grip.rotation.set(-.9, .9, -.5 + roll); grip.scale.setScalar(.95); wrist.set(-.005, -.03, .075).applyEuler(grip.rotation).add(grip.position); }
+    elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x += .1; poseArm(arm2); group.updateMatrixWorld(true);
+    return eye;
+  }
+  let popped = 0;
   return { group, update };
 }

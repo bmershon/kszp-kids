@@ -24,7 +24,7 @@ Static ES modules, no build step, no runtime dependencies, three.js r188 in `ven
 
 Done: real footprints, aprons, taxi lines and roads from OpenStreetMap (`src/map.js`, ODbL, credit required on the page); hangars, cafe, mountains, wires, lights (`src/airport.js`); cans with crunch and kick (`src/cans.js`); board, legs, arm and can (`src/rider.js`); eight golf carts that plan routes, race, and knock you off (`src/carts.js`); one Pitts flying the closed routine with smoke (`src/aerobatics.js`); sips that make you drunker (`src/main.js`); random starting places. Textures are drawn in code, not scanned. The cafe's building is a guess.
 
-Brooks decided on December 25, 2026, and this overrides the plan below: always golden hour, no dusk or moonlight; the sun due west; the only sound is cans crunching, no motors; one Pitts, flying, none parked; runway with thick white dashes and 4 and 22 at its ends; yellow lines on taxiways and hangar rows; fewer cans, for speed; Enter gives the finger, T toggles drunk, space blacks you out and moves you.
+Brooks decided on December 25, 2026, and this overrides the plan below: always golden hour, no dusk or moonlight; the sun due west; the only sound is cans crunching, no motors; one Pitts, flying, none parked; runway with thick white dashes and 4 and 22 at its ends; yellow lines on taxiways and hangar rows; fewer cans, for speed; Enter gives the finger, T toggles drunk, space blacks you out and moves you; C swaps between the Onewheel and a golf cart, where E pops a zin instead of sipping (the tin is an invented one).
 
 Still to do: people throwing cans, Stearmans and Cub, riding by itself, chase view, scanned textures, slowing-down fallback.
 
@@ -39,7 +39,7 @@ Published facts (AirNav, Wikipedia, santapaulaairport.com, Air & Space magazine)
 - Santa Clara riverbed right beside the field, groves beyond, 2,200 ft South Mountain about 1 nm south. Highway 126 and the town are to the north and northwest.
 - A cafe and the Aviation Museum of Santa Paula are on the field.
 
-Not found, so placed by eye: taxiway offset, ramp edges, exact hangar positions, fuel island, segmented circle. Compare with an aerial photo before calling it accurate.
+Checked against the USGS aerial on December 25, 2026: runway end markings, grass islands, end loops, hangar rows and roof colors, and the riverbed (`src/river.js`, after Brooks's dry-season photo). He said the grass, the runway ends and the riverbed matter most. Still by eye: fuel island, segmented circle, which building is the cafe.
 
 Sunset is the gift: in late December the sun goes down about 6 degrees right of the Runway 22 heading.
 

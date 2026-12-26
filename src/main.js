@@ -1,11 +1,12 @@
 // Starter scene: sky, sun, runway, one Pitts pass and a Onewheel to ride. The full plan is in CLAUDE.md.
 import * as THREE from 'three';
 import { HELIPAD, RUNWAY, SUN } from './field.js';
-import { APRONS, RIVER_LINE, ROADS, TAXI_LINES } from './map.js';
+import { APRONS, CORE, GRASS, ROADS, TAXI_LINES } from './map.js';
+import { makeRiver } from './river.js';
 import { pittsModel } from './pitts.js';
 import { makeRider } from './rider.js';
 import { makePitts } from './aerobatics.js';
-import { makeCarts } from './carts.js';
+import { makeCarts, ownCart } from './carts.js';
 import { blocked, density, makeAirport, randomStart } from './airport.js';
 import { canGeometry, makeCans } from './cans.js';
 import * as sound from './sound.js';
@@ -60,7 +61,7 @@ const grain = s => {
     .replace('#include <color_fragment>', `#include <color_fragment>
     diffuseColor.rgb *= 1. + .9 * stones(.005) + .55 * stones(.014) + .3 * stones(.09) + .3 * stones(.9) + .25 * stones(5.);
     { vec2 p = ground / .5; float far = smoothstep(34., 47., length(vViewPosition)); // cans too far away to draw
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .82, .86), far * smoothstep(420., 90., length(vViewPosition)) * step(.86, hash(floor(p))) * step(length(fract(p) - .5), .3) * step(.3, value(ground / 9.)) * .6); }`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .82, .86), far * smoothstep(420., 90., length(vViewPosition)) * step(.93, hash(floor(p))) * step(length(fract(p) - .5), .3) * step(.3, value(ground / 9.)) * .6); }`);
 };
 const LANES = [[[-160, -119], [44, -77.5]], [[190, -132], [310, -106]], [[-262, -92], [-250, -172]], [[-233, -48], [-226, -98], [-222, -122]], [[-418, -32], [-412, -140]], [[385, 66], [440, 71], [540, 84]], [[-210, -165], [-175, -165]], [[-160, -88], [-30, -62]]];
 let layer = 0;
@@ -85,19 +86,30 @@ const flat = (w, d, x, z, color) => { // paving, stacked by draw order so nothin
 };
 sky.renderOrder = -2000;
 flat(14000, 14000, 0, 0, '#8a7a45');
-line(RIVER_LINE.map(([x, z]) => [x, z + 75]), 150, '#b8a684'); // the dry riverbed
+makeRiver(scene, grain);
+area(CORE, '#474c55');
 for (const p of APRONS) area(p, '#474c55');
 for (const [w, p] of ROADS) line(p, w, '#55534f');
 for (const p of TAXI_LINES) { line(p, 11, '#40454e'); line(p, .16, '#e0a820'); }
 for (const p of LANES) line(middle(p), .22, '#e0a820'); // yellow down the hangar rows too
+line([[-478, 36], [390, 36]], .16, '#e0a820'); // the south taxiway
+flat(23, 32, 59.5, 46, '#75746e'); // concrete by the helipad
+for (const [a, b, c, d] of GRASS) { const r = Math.min(9, (d - b) / 2), p = []; for (const [x, z, q] of [[c - r, d - r, 0], [a + r, d - r, 1], [a + r, b + r, 2], [c - r, b + r, 3]]) for (let k = 0; k <= 6; k++) { const t = (q + k / 6) * Math.PI / 2; p.push([x + r * Math.cos(t), z + r * Math.sin(t)]); } area(p, '#56702f'); }
 flat(RUNWAY.length, RUNWAY.width, 0, 0, '#2d3036');
-for (let x = -336; x <= 336; x += 56) flat(34, .95, x, 0, '#f1ede2'); // thick white dashes, all the way along
+for (let i = 0; i < 12; i++) flat(33, .95, -301 + i * 602 / 11, 0, '#f1ede2'); // thick white dashes between the numbers
+for (const s of [-1, 1]) flat(RUNWAY.length, .3, 0, s * 8.7, '#e9e4d8');
+// Each end, from the aerial: a long arrow, four arrowheads and a bar across, then the number. s is the side of the field.
+for (const [s, bar, tail, tip] of [[1, 344, 411, 375], [-1, 352, 410, 384]]) {
+  flat(3, 17, s * bar, 0, '#f1ede2'); for (const z of [-6.3, -2.1, 2.1, 6.3]) area([[s * (bar + 3), z], [s * (bar + 11), z - 1.6], [s * (bar + 11), z - .7], [s * (bar + 6.5), z], [s * (bar + 11), z + .7], [s * (bar + 11), z + 1.6]], '#f1ede2');
+  flat(tail - tip - 6, .7, s * (tail + tip + 6) / 2, 0, '#f1ede2'); area([[s * tip, 0], [s * (tip + 8), -2], [s * (tip + 8), 2]], '#f1ede2');
+}
 flat(HELIPAD.size, HELIPAD.size, HELIPAD.x, HELIPAD.z, '#4b4846');
 const paint = (text, x, z, w, h, turn) => { // painted letters, the top toward -z before turning
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#e9e4d8'; g.textAlign = 'center'; g.font = '700 560px Arial, sans-serif'; g.fillText(text, 256, 456, 500);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), alphaTest: .5, roughness: 1, depthWrite: false })); m.position.set(x, 0, z); m.rotation.y = turn; m.renderOrder = ++layer - 1000; scene.add(m);
 };
-paint('22', RUNWAY.length / 2 - 14, 0, 9, 16, Math.PI / 2); paint('4', 14 - RUNWAY.length / 2, 0, 6, 16, -Math.PI / 2); // each read on landing paint('H', HELIPAD.x, HELIPAD.z, 8, 10, Math.PI / 2);
+paint('22', 329, 0, 15, 20, Math.PI / 2); paint('4', -337, 0, 9, 20, -Math.PI / 2); // each read on landing
+paint('H', HELIPAD.x, HELIPAD.z, 8, 10, Math.PI / 2);
 
 const pitts = makePitts(scene, pittsModel());
 
@@ -105,7 +117,7 @@ const cans = makeCans(scene, environment, density, sun);
 const airport = makeAirport(scene, environment, sun);
 { const m = new THREE.InstancedMesh(canGeometry(), cans.material, airport.stack.length), o = new THREE.Object3D(); airport.stack.forEach(([x, y, z, a], i) => { o.position.set(x, y, z); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; scene.add(m); }
 pitts.smoke.color.value.set('#f3e6d6');
-const rider = makeRider(environment, cans.material); scene.add(rider.group);
+const rider = makeRider(environment, cans.material, ownCart(environment)); scene.add(rider.group);
 const score = document.getElementById('score'); let crunched = 0, wobble = 0, shake = 0;
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, sound.start); // browsers want a click or a key first
 
@@ -127,13 +139,19 @@ const carts = makeCarts(scene, environment, airport.props, ride.x, ride.z);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let sips = 0, level = 0, tipsy = 0, finger = -9, out = -1, elsewhere = false, blackouts = 0, sipping = -1, nextSip = 9, hiccup = 20, dodged = 0, flattened = 0, down = 0, safe = 0, moved = false, fell = 1; const thrown = { x: 0, z: 0 };
 const drink = () => { if (sipping < 0 && !down) sipping = 0; };
-addEventListener('keydown', e => { const act = { KeyE: drink, KeyT: toggle, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (!e.repeat) act(); } });
-for (const [id, act] of [['sip', drink], ['finger', flipOff], ['out', blackOut], ['drunk', toggle]]) document.getElementById(id).addEventListener('click', act);
+addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: drink, KeyT: toggle, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (!e.repeat) act(); } });
+for (const [id, act] of [['sip', drink], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap]]) document.getElementById(id).addEventListener('click', act);
+let zins = 0, buzz = 0, bumps = 0;
+/** Between the Onewheel and a golf cart of your own. */
+function swap() {
+  if (down || out >= 0) return; ride.cart = !ride.cart; look.pitch = ride.cart ? -.3 : -.5; sipping = -1; ride.sip = 0; nextSip = last + (ride.cart ? 4 : 10); ride.speed *= .5;
+  for (let k = 0; ride.cart && blocked(ride.x, ride.z, 1.2) && k < 400; k++) { const a = k * 2.4, d = .02 * k, x = ride.x + d * Math.cos(a), z = ride.z + d * Math.sin(a); if (!blocked(x, z, 1.2)) { ride.x = x; ride.z = z; } } // a cart needs more room
+}
 function toggle() { level = level > .4 ? 0 : .8; } // sober, or hammered; sips carry on from there
 function flipOff() { finger = last; }
 function blackOut() { if (out < 0) { out = 0; elsewhere = false; } } // lights out, and you come to somewhere else
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
-const tally = () => { score.textContent = [count(sips, 'sip'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : ''].filter(Boolean).join(' · '); };
+const tally = () => { score.textContent = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : ''].filter(Boolean).join(' · '); };
 // What you see goes through your eyes last.
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 } },
   vertexShader: 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0., 1.); }',
@@ -170,7 +188,7 @@ renderer.setAnimationLoop(ms => {
   if (sipping < 0 && t > nextSip) drink();
   if (sipping >= 0) { // up, three gulps, down
     const was = sipping; sipping += dt; ride.sip = THREE.MathUtils.smoothstep(sipping, 0, .9) * (1 - THREE.MathUtils.smoothstep(sipping, 2.4, 3.3));
-    if (was < 1 && sipping >= 1) { sips++; level += (1 - level) * .06; tally(); } if (sipping > 3.3) { sipping = -1; ride.sip = 0; nextSip = t + 14; }
+    if (was < 1 && sipping >= 1) { if (ride.cart) { zins++; buzz = 1; } else { sips++; level += (1 - level) * .06; } tally(); } if (sipping > 3.3) { sipping = -1; ride.sip = 0; nextSip = t + 14; }
   }
   tipsy = ease(tipsy, level, 1.2, dt);
   const sway = calm.matches ? .2 : 1; if (tipsy > .15 && t > hiccup) { hiccup = t + 5 + 14 * (1 - tipsy) * (.5 + Math.random()); shake += 5 * sway; }
@@ -183,22 +201,27 @@ renderer.setAnimationLoop(ms => {
   if (down) { down = Math.max(0, down - dt); keys.size && (ride.lean = 0); } // on the ground: nothing you press helps
   const slow = 5 - 3 * tipsy;
   ride.lean = ease(ride.lean, down ? 0 : go, slow, dt);
-  ride.speed = Math.max(-1.5, Math.min(8, ride.speed + (ride.lean * 3.2 - ride.speed * .25) * dt)); // 8 m/s is 18 mph
+  buzz = Math.max(0, buzz - dt / 12); // a zin: twelve seconds of feeling fast
+  const top = ride.cart ? 10 + 4 * buzz : 8; // 8 m/s is 18 mph
+  ride.speed = Math.max(ride.cart ? -3 : -1.5, Math.min(Math.max(top, ride.speed - 6 * dt), ride.speed + (ride.lean * (ride.cart ? 4 + 3 * buzz : 3.2) - ride.speed * .25) * dt));
+  const fov = 88 + 7 * buzz * (calm.matches ? 0 : 1); if (Math.abs(fov - camera.fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   ride.roll = ease(ride.roll, (down ? 0 : turn) * Math.min(1, Math.abs(ride.speed) / 2), slow, dt);
-  ride.heading += ride.roll * 1.1 * dt;
+  ride.heading += ride.roll * (ride.cart ? 1.25 * Math.sign(ride.speed) : 1.1) * dt;
   const drunk = (1 + 6 * tipsy) * (.05 * Math.sin(t * .83) + .035 * Math.sin(t * 1.9 + 1)); // you have had a few
   ride.heading += drunk * Math.min(1, Math.abs(ride.speed) / 3) * dt;
-  const nx = ride.x + (thrown.x - Math.sin(ride.heading) * ride.speed) * dt, nz = ride.z + (thrown.z - Math.cos(ride.heading) * ride.speed) * dt; thrown.x *= Math.exp(-3 * dt); thrown.z *= Math.exp(-3 * dt);
-  if (!blocked(nx, nz, .6)) { ride.x = nx; ride.z = nz; }
+  const wide = ride.cart ? 1.1 : .6, nx = ride.x + (thrown.x - Math.sin(ride.heading) * ride.speed) * dt, nz = ride.z + (thrown.z - Math.cos(ride.heading) * ride.speed) * dt; thrown.x *= Math.exp(-3 * dt); thrown.z *= Math.exp(-3 * dt);
+  if (!blocked(nx, nz, wide)) { ride.x = nx; ride.z = nz; }
   else { // scrape along a wall, or stop dead against it
-    if (!blocked(nx, ride.z, .6)) ride.x = nx; else if (!blocked(ride.x, nz, .6)) ride.z = nz;
+    if (!blocked(nx, ride.z, wide)) ride.x = nx; else if (!blocked(ride.x, nz, wide)) ride.z = nz;
     if (Math.abs(ride.speed) > 2) shake += 2 * Math.sign(Math.sin(t * 9)); ride.speed *= Math.exp(-2.5 * dt);
   }
-  const hit = cans.update(ride.x, ride.z, ride.heading, ride.speed, dt);
-  if (hit.crunched) { crunched += hit.crunched; tally(); shake += (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 3); ride.speed *= .97; sound.crunch(); }
+  const hit = cans.update(ride.x, ride.z, ride.heading, ride.cart ? 0 : ride.speed, dt);
+  if (ride.cart && Math.abs(ride.speed) > .5) { const s = Math.sign(ride.speed); hit.crunched = cans.plow(ride.x, ride.z, -Math.sin(ride.heading) * s, -Math.cos(ride.heading) * s, Math.abs(ride.speed), 0); }
+  if (hit.crunched) { crunched += hit.crunched; tally(); shake += (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 3) * (ride.cart ? .3 : 1); if (!ride.cart) ride.speed *= .97; sound.crunch(); }
   const news = carts.update({ x: ride.x, z: ride.z, safe: !moved || down > 0 || t < safe }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
   if (news.dodged) { dodged += news.dodged; tally(); }
-  if (news.hit) { // off you go
+  if (news.hit && ride.cart) { const k = news.hit, v = 2 + .5 * k.speed; thrown.x = -Math.sin(k.heading) * v; thrown.z = -Math.cos(k.heading) * v; ride.speed *= -.3; shake += 9; safe = t + 2; bumps++; tally(); sound.crunch(); }
+  else if (news.hit) { // off you go
     const k = news.hit, fx = -Math.sin(k.heading), fz = -Math.cos(k.heading), v = 3 + k.speed; thrown.x = fx * v; thrown.z = fz * v; down = 3; safe = t + 6; ride.speed = 0; sipping = -1; ride.sip = 0; flattened++; tally(); sound.crunch();
     fell = fx * Math.cos(ride.heading) - fz * Math.sin(ride.heading) > 0 ? -1 : 1; // over the way it pushed you
   }
@@ -209,7 +232,7 @@ renderer.setAnimationLoop(ms => {
   camera.position.copy(rider.update(ride, t, dt)).applyMatrix4(rider.group.matrixWorld);
   // Shadows follow you, in whole steps so their edges do not crawl.
   light.target.position.set(Math.round(ride.x / 4) * 4, 3, Math.round(ride.z / 4) * 4); light.position.copy(light.target.position).addScaledVector(sun, 200);
-  camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble, 'YXZ');
+  camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble * (ride.cart ? .4 : 1) + .0025 * buzz * sway * Math.sin(t * 47), 'YXZ');
   camera.quaternion.premultiply(rider.group.quaternion);
   pitts.update(t + 8, dt);
   see(t);

@@ -4,9 +4,9 @@ Christmas at Santa Paula Airport, at golden hour, on a Onewheel, beer in hand. T
 
 So far: the real airport layout, cans to crunch and kick, your own legs on the board, golf carts to dodge, one Pitts flying aerobatics, and a beer that slowly gets the better of you. What is planned is in [CLAUDE.md](CLAUDE.md).
 
-Up and down arrows lean to speed up and brake, left and right carve, dragging looks around, E takes a sip, T toggles drunk, Enter gives the finger, space blacks you out and you come to somewhere else. Phones get on-screen buttons. Each load starts you somewhere new on the field; `?at=x,z,degrees` picks the spot.
+Up and down arrows lean to speed up and brake, left and right carve, dragging looks around, C swaps to a golf cart and back, E takes a sip (or pops a zin in the cart), T toggles drunk, Enter gives the finger, space blacks you out and you come to somewhere else. Phones get on-screen buttons. Each load starts you somewhere new on the field; `?at=x,z,degrees` picks the spot.
 
-The layout in `src/map.js` is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. Hangar heights, doors and signs are made up.
+The layout in `src/map.js` is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. Runway markings, grass, roof colors and the riverbed follow USGS aerial imagery (public domain). Hangar heights, doors and signs are made up.
 
 ## Run it
 

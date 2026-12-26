@@ -2,7 +2,8 @@
 // Footprints are from the map; heights, doors and which ones are open are made up. Materials are drawn here, not scanned.
 import * as THREE from 'three';
 import { canGeometry } from './cans.js';
-import { APRONS, BUILDINGS, HANGARS as FOOTPRINTS, ROADS } from './map.js';
+import { APRONS, BUILDINGS, CORE, GRASS, HANGARS as FOOTPRINTS, ROADS, ROOFS as REAL } from './map.js';
+import { bush, edge } from './river.js';
 
 let seed = 7; const rnd = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; }, pick = a => a[Math.floor(rnd() * a.length)];
 const h2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }, ss = THREE.MathUtils.smoothstep;
@@ -11,7 +12,8 @@ const draw = (w, h, f, color = true) => { const c = document.createElement('canv
 const tiled = (t, u, v) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / u, 1 / v); return t; };
 
 const inside = (poly, x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if (b > z !== e > z && x < (d - a) * (z - b) / (e - b) + a) c = !c; } return c; };
-export const paved = (x, z) => Math.abs(z) < 9 && Math.abs(x) < 413 || APRONS.some(p => inside(p, x, z));
+const lawn = (x, z) => GRASS.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
+export const paved = (x, z) => Math.abs(z) < 9 && Math.abs(x) < 413 || !lawn(x, z) && (inside(CORE, x, z) || APRONS.some(p => inside(p, x, z)));
 export const CAFE = { x: 131, z: -118, a: -.21 }; // a guess at which building
 
 // Frames: a place with its own x (right) and z (out of the front door). a is rotation.y.
@@ -19,23 +21,27 @@ const frame = (x, z, a) => ({ x, z, c: Math.cos(a), s: Math.sin(a), a }), out = 
 export const SOLID = []; const grid = new Map(); // walls you cannot ride through, by 20 m square, since every can asks
 const solid = (f, x0, x1, z0, z1) => { const [x, z] = out(f, (x0 + x1) / 2, (z0 + z1) / 2), s = { x, z, c: f.c, s: f.s, w: Math.abs(x1 - x0) / 2, d: Math.abs(z1 - z0) / 2 }, r = Math.hypot(s.w, s.d) + 1;
   SOLID.push(s); for (let i = Math.floor((x - r) / 20); i <= Math.floor((x + r) / 20); i++) for (let j = Math.floor((z - r) / 20); j <= Math.floor((z + r) / 20); j++) { const k = i * 1000 + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } };
-export const blocked = (x, z, r = 0) => (grid.get(Math.floor(x / 20) * 1000 + Math.floor(z / 20)) ?? []).some(s => { const a = x - s.x, b = z - s.z; return Math.abs(a * s.c - b * s.s) < s.w + r && Math.abs(a * s.s + b * s.c) < s.d + r; });
+export const blocked = (x, z, r = 0) => z > edge(x) + 2.5 - r || (grid.get(Math.floor(x / 20) * 1000 + Math.floor(z / 20)) ?? []).some(s => { const a = x - s.x, b = z - s.z; return Math.abs(a * s.c - b * s.s) < s.w + r && Math.abs(a * s.s + b * s.c) < s.d + r; });
 const within = (x, z, r = 0, skip) => FOOTPRINTS.concat(BUILDINGS).some(b => { if (b === skip) return false; const a = x - b[0], e = z - b[1], c = Math.cos(b[2]), s = Math.sin(b[2]); return Math.abs(a * c + e * s) < b[3] / 2 + r && Math.abs(-a * s + e * c) < b[4] / 2 + r; });
 
 // Cut each footprint into bays under their own gables, with the doors on the side that has room to taxi.
 const HANGARS = [];
 for (const b of FOOTPRINTS) {
   const [x, z, a, L, W] = b, u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]], square = L < 22;
+  const real = REAL[FOOTPRINTS.indexOf(b)], shade = t => real[Math.max(0, Math.min(real.length - 1, Math.floor((t / L + .5) * real.length)))];
+  if (L > 38 && x < -300 || Math.abs(x - 453) < 2 || Math.abs(x - 322) < 1) { // the long white ones: one ridge end to end, big doors at the south end
+    const s = u[1] > 0 ? 1 : -1, d = [u[0] * s, u[1] * s]; HANGARS.push({ f: frame(x + d[0] * L / 2, z + d[1] * L / 2, Math.atan2(...d)), w: W / 2, deep: L, long: true, roof: shade(0), n: HANGARS.length + 1, open: false, eave: 4.3 }); continue;
+  }
   const room = ([dx, dz], half) => { let d = 0; for (; d < 28; d += 2) { const px = x + dx * (half + 1.5 + d), pz = z + dz * (half + 1.5 + d); if (within(px, pz, 0, b)) break; } return d + (paved(x + dx * (half + 5), z + dz * (half + 5)) ? 25 : 0) + 4 * dz; };
   const sides = [[v, W / 2, u, L], [[-v[0], -v[1]], W / 2, u, L], ...(square ? [[u, L / 2, v, W], [[-u[0], -u[1]], L / 2, v, W]] : [])].map(s => [room(s[0], s[1]), ...s]).sort((p, q) => q[0] - p[0]);
   const both = !square && W > 20, n = square ? 1 : Math.max(1, Math.round(sides[0][4] / 14)); // the deep ones are two rows back to back
   for (const [, [fx, fz], half, along, wide] of sides.slice(0, both ? 2 : 1)) for (let i = 0; i < n; i++) {
     const t = (i + .5) / n * wide - wide / 2, f = frame(x + along[0] * t + fx * half, z + along[1] * t + fz * half, Math.atan2(fx, fz));
-    HANGARS.push({ f, w: wide / n / 2 - .04, deep: both ? half : 2 * half, n: HANGARS.length + 1, open: h2(HANGARS.length, 3) < .22, eave: 4 + .5 * h2(HANGARS.length ? Math.floor(x) : 0, 1) });
+    HANGARS.push({ f, roof: along === u ? shade(t) : shade(0), w: wide / n / 2 - .04, deep: both ? half : 2 * half, n: HANGARS.length + 1, open: h2(HANGARS.length, 3) < .22, eave: 4 + .5 * h2(HANGARS.length ? Math.floor(x) : 0, 1) });
   }
 }
 for (const h of HANGARS) {
-  const { f, w, deep, open } = h; h.door = w - .75; h.peak = h.eave + w * .4;
+  const { f, w, deep, open } = h; h.door = w - .75; h.peak = h.eave + Math.min(3.4, w * .4);
   if (!open) solid(f, -w, w, -deep, 0);
   else { for (const s of [-1, 1]) { solid(f, s * w - .12, s * w + .12, -deep, 0); solid(f, s * h.door, s * w, -.4, 0); } solid(f, -w, w, -deep, -deep + 1.6); }
 }
@@ -45,7 +51,7 @@ const cafe = frame(CAFE.x, CAFE.z, CAFE.a); solid(cafe, -8, 8, -10, 0); solid(ca
 export function density(x, z) {
   if (Math.abs(z) > 230 || Math.abs(x) > 560 || blocked(x, z, .05)) return 0;
   const patch = ss(noise(x / 9 + 50, z / 9 + 50), .3, .85), wall = Math.abs(z) > 40 && blocked(x, z, 1.4) ? 1.6 * patch : 0;
-  return (Math.abs(z) < 9 ? .2 : paved(x, z) ? 1.1 : Math.abs(z) < 150 ? .25 : .05) * (.35 + 2.1 * patch) + wall;
+  return .5 * ((Math.abs(z) < 9 ? .2 : paved(x, z) ? 1.1 : Math.abs(z) < 150 ? .25 : .05) * (.35 + 2.1 * patch) + wall);
 }
 
 /** Somewhere to start: usually outside a random hangar, sometimes out on the ramp or runway, facing open pavement.
@@ -102,7 +108,8 @@ export function makeAirport(scene, envMap, sun) {
   const TEXT = ['HO HO HANGAR', 'LAST CALL 4-22', 'TAILWHEEL & ALE', 'AFTER HOURS AERO', 'NO WAKE ZONE', 'SLEIGH MX & ANNUALS'];
   const metal = '#8b8d8c', tube = (b, r0, r1, y0, y1, x, z, color, n = 10) => { for (let i = 0; i < n; i++) { const p = i / n * 6.2832, q = (i + 1) / n * 6.2832; b.poly([[x + r0 * Math.cos(q), y0, z + r0 * Math.sin(q)], [x + r0 * Math.cos(p), y0, z + r0 * Math.sin(p)], [x + r1 * Math.cos(p), y1, z + r1 * Math.sin(p)], [x + r1 * Math.cos(q), y1, z + r1 * Math.sin(q)]], color); } };
   for (const h of HANGARS) {
-    const { f, open, w, deep, eave: E, peak: K, door: D } = h, T = E - .45, c = pick(COLORS), rc = pick(ROOFS), jolly = rnd() < .45; Build.at = f;
+    const { f, open, w, deep, eave: E, peak: K, door: D } = h, T = E - .45, c = pick(COLORS), rc = new THREE.Color(h.roof).offsetHSL(0, .16, .04), jolly = rnd() < .45; Build.at = f;
+    if (h.long) for (const s of [-1, 1]) for (let z = -6; z > -deep + 6; z -= 12) { plain.box(s * w - .03, s * w + .03, .05, 3.7, z - .06, z + .06, '#77736a'); plain.box(s * w - .05, s * w + .05, 3.7, 3.85, z - 12 + .06, z + .06, '#8d8a80'); }
     const Q = (b, x0, x1, y0, y1, z, color, uv) => b.poly([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], color, uv);
     for (const s of [-1, 1]) {
       wall.poly([[s * w, 0, 0], [s * w, 0, -deep], [s * w, E, -deep], [s * w, E, 0]], c);
@@ -202,12 +209,22 @@ export function makeAirport(scene, envMap, sun) {
     scene.add(new THREE.Mesh(g, m)); }
 
   // Groves and river scrub.
-  { const g = new THREE.IcosahedronGeometry(1, 3), P = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); v.multiplyScalar(.72 + .5 * noise(v.x * 4 + 9, v.y * 4 + v.z * 5 + 9)); P.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals();
-    const n = 1500, m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 1 }), n), o = new THREE.Object3D(), c = new THREE.Color();
-    for (let i = 0; i < n; i++) { const river = i < 700, x = -1100 + 2200 * rnd(), z = river ? 112 + 40 * rnd() ** 2 + (i % 3 ? 0 : 230 * rnd()) : -150 - 480 * rnd(), s = river ? 1 + 2.2 * rnd() : 2.5 + 3.5 * rnd(); if (s > 1 && (paved(x, z) || within(x, z, s * 1.6) || ROADS.some(([w, p]) => p.some(([a, b], k) => { if (!k) return false; const [c, d] = p[k - 1], l = (a - c) ** 2 + (b - d) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - c) * (a - c) + (z - d) * (b - d)) / l)); return Math.hypot(x - c - t * (a - c), z - d - t * (b - d)) < w / 2 + s; })))) { m.setMatrixAt(i, o.matrix.makeScale(0, 0, 0)); continue; }
-      o.position.set(x, s * .6, z); o.scale.set(s * (1 + .4 * rnd()), s * (.8 + .5 * rnd()), s * (1 + .4 * rnd())); o.rotation.y = 7 * rnd(); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(pick(river ? ['#5c5a34', '#4a4c2c', '#6e6440'] : ['#2f3a20', '#3a4426', '#27301c']))); } scene.add(m);
+  { const pos = [], nor = [], col = [], core = new THREE.IcosahedronGeometry(.72, 1).attributes.position, v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(); // a dark middle inside a shell of leafy sprays
+    for (let i = 0; i < core.count; i++) { v.fromBufferAttribute(core, i); pos.push(v.x, v.y, v.z); v.normalize(); nor.push(v.x, v.y, v.z); col.push(.5, .5, .5); }
+    for (let i = 0; i < 95; i++) { const y = 1 - 1.75 * rnd(), t = 6.283 * rnd(), q = Math.sqrt(Math.max(0, 1 - y * y)), r = .7 + .38 * rnd(); v.set(q * Math.cos(t), y, q * Math.sin(t)); a.set(rnd() - .5, rnd() - .5, rnd() - .5).cross(v).normalize().multiplyScalar(.13 + .1 * rnd()); b.crossVectors(v, a).normalize().multiplyScalar(.2 + .16 * rnd()).addScaledVector(v, .13); const s = .75 + .6 * rnd();
+      const p = [[-1, -1], [1, -1], [0, 1]].map(([m, n]) => [v.x * r + a.x * m + b.x * n, v.y * r + a.y * m + b.y * n, v.z * r + a.z * m + b.z * n]); for (const o of [p, [p[1], p[0], p[2]]]) for (const w of o) { pos.push(...w); nor.push(v.x, v.y, v.z); col.push(s, s, s); } }
+    const g = new THREE.BufferGeometry(); for (const [k, w] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(w, 3));
+    const n = 3200, m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }), n), o = new THREE.Object3D(), c = new THREE.Color();
+    for (let i = 0; i < n; i++) { const river = i < 2400, spot = river && bush(rnd), x = river ? spot[0] : -1100 + 2200 * rnd(), z = river ? spot[2] : -150 - 480 * rnd(), s = river ? spot[3] : 2.5 + 3.5 * rnd(); if (!river && (paved(x, z) || within(x, z, s * 1.6) || ROADS.some(([w, p]) => p.some(([a, b], k) => { if (!k) return false; const [c, d] = p[k - 1], l = (a - c) ** 2 + (b - d) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - c) * (a - c) + (z - d) * (b - d)) / l)); return Math.hypot(x - c - t * (a - c), z - d - t * (b - d)) < w / 2 + s; })))) { m.setMatrixAt(i, o.matrix.makeScale(0, 0, 0)); continue; }
+      o.position.set(x, (river ? spot[1] : 0) + s * .6, z); o.scale.set(s * (1 + .4 * rnd()), s * (.8 + .5 * rnd()), s * (1 + .4 * rnd())); o.rotation.y = 7 * rnd(); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(pick(river ? ['#5f6034', '#46502a', '#74693f', '#3b4a24'] : ['#2f3a20', '#3a4426', '#27301c']))); } scene.add(m);
     // Tall dark conifers, layered.
     const pine = new Build(); for (const [x, z, H] of [[-262, -140, 21], [22, -137, 17], [-40, -146, 14], [150, -165, 18], [-345, -196, 19], [70, -190, 16]]) { Build.at = frame(x, z, 0); for (let k = 0; k < 40; k++) { const f = k / 40, y = 2 + (H - 2) * f, r = (1 - f) * H * .2 + .25; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + k * 2.4 + rnd(), R = r * (.55 + .7 * rnd()), t = .3 + .03 * H * (1 - f); pine.poly([[0, y + .5, 0], [R * Math.cos(a - t), y - .25 * R, R * Math.sin(a - t)], [R * 1.15 * Math.cos(a), y - .12 * R - .2, R * 1.15 * Math.sin(a)], [R * Math.cos(a + t), y - .25 * R, R * Math.sin(a + t)]], pick(['#1d2a18', '#26351d', '#2e3d22'])); } } tube(pine, .35, .1, 0, H * .8, 0, 0, '#3a2a1e', 8); } Build.at = frame(0, 0, 0); pine.mesh(scene, standard({ roughness: 1, envMapIntensity: .3 })); }
+
+  // Grass on the islands beside the runway, as real blades.
+  { const V = [], k = 4; for (let b = 0; b < k; b++) { const a = b / k * 6.283 + .4, r = .05, x = Math.cos(a) * r, z = Math.sin(a) * r, w = .011; V.push(x - w * Math.sin(a), 0, z + w * Math.cos(a), x + w * Math.sin(a), 0, z - w * Math.cos(a), x * 2.4, 1, z * 2.4); const n = V.length; V.push(...V.slice(n - 6, n - 3), ...V.slice(n - 9, n - 6), ...V.slice(n - 3)); } // both sides, each lit from above
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(V.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+    const spots = []; for (const [a, b, c, d] of GRASS) for (let i = (c - a) * (d - b) * 3.2; i > 0; i--) { const x = a + (c - a) * rnd(), z = b + (d - b) * rnd(), r = Math.min(9, (d - b) / 2), p = Math.max(0, a + r - x, x - c + r), q = Math.max(0, b + r - z, z - d + r); if (Math.hypot(p, q) < r - .1) spots.push([x, z]); }
+    const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 1 }), spots.length), o = new THREE.Object3D(), c = new THREE.Color(); spots.forEach(([x, z], i) => { const t = noise(x / 9, z / 5); o.position.set(x, 0, z); o.rotation.y = 7 * rnd(); o.scale.set(1.3, .07 + .1 * rnd() + .07 * t, 1.3); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(pick(['#5c7a30', '#6d8a3a', '#4c6a28'])).lerp(new THREE.Color('#a89a58'), .55 * ss(t, .5, .9))); }); m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
 
   // Windsock with lights wound up the pole.
   { const m = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 6, 10), plainM.clone()); m.material.vertexColors = false; m.position.set(300, 3, 30); const s = new THREE.Mesh(new THREE.CylinderGeometry(.18, .42, 3, 14, 4, true), new THREE.MeshStandardMaterial({ color: '#f0641a', side: THREE.DoubleSide, roughness: .8 })); s.rotation.z = Math.PI / 2 + .35; s.position.set(298.5, 5.4, 30); scene.add(m, s); }

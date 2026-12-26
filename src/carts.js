@@ -18,10 +18,10 @@ export function makeRoutes(avoid) {
   const sees = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l); for (let k = 0; k <= n; k++) if (!clear(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) return false; return true; };
   /** Shortest way there, pulled straight and rounded, a point about every metre. */
   function route(from, to) {
-    const start = nearest(...from), goal = nearest(...to), [gx, gz] = at(goal), cost = new Float32Array(W * H).fill(1e9), back = new Int32Array(W * H).fill(-1), heap = [[0, start]]; cost[start] = 0;
+    const start = nearest(...from), goal = nearest(...to), [gx, gz] = at(goal), cost = new Float64Array(W * H).fill(1e9), done = new Uint8Array(W * H), back = new Int32Array(W * H).fill(-1), heap = [[0, start]]; cost[start] = 0;
     const push = e => { let i = heap.push(e) - 1; while (i && heap[(i - 1) >> 1][0] > e[0]) { heap[i] = heap[(i - 1) >> 1]; i = (i - 1) >> 1; } heap[i] = e; };
     const pop = () => { const top = heap[0], e = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= e[0]) break; heap[i] = heap[c]; i = c; } heap[i] = e; } return top; };
-    while (heap.length) { const [, i] = pop(); if (i === goal) break; next(i, (j, d) => { const c = cost[i] + d; if (c < cost[j]) { cost[j] = c; back[j] = i; const [x, z] = at(j); push([c + Math.hypot(x - gx, z - gz) / S, j]); } }); }
+    while (heap.length) { const [, i] = pop(); if (i === goal) break; if (done[i]) continue; done[i] = 1; next(i, (j, d) => { const c = cost[i] + d; if (c < cost[j]) { cost[j] = c; back[j] = i; const [x, z] = at(j); push([c + Math.hypot(x - gx, z - gz) / S, j]); } }); }
     const grid = []; for (let i = goal; i >= 0; i = back[i]) grid.unshift(at(i));
     const tight = [grid[0]]; for (let i = 0; i < grid.length - 1;) { let j = Math.min(grid.length - 1, i + 40); while (j > i + 1 && !sees(grid[i], grid[j])) j--; tight.push(grid[j]); i = j; }
     const cut = (p, d) => { const o = [p[0]]; for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]), n = Math.max(1, Math.round(l / d)); for (let k = 1; k <= n; k++) o.push([p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k / n, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k / n]); } return o; };
@@ -57,17 +57,26 @@ function person(m, x, santa, driving) {
   arm(-1, [x - .3, y + .62, z - .3]); m.add(canGeometry(0, false), '#c3cad2', x - .3, y + .67, z - .33, .2, 0, .2).add(tube(.0335, .05), '#17479a', x - .3, y + .67, z - .33, .2, 0, .2);
   if (!driving) m.add(canGeometry(0, false), '#c3cad2', x + .3, y + 1.02, z - .12);
 }
-function cartGeometry(i, color) {
+function cartGeometry(i, color, yours = false) {
   const m = new Merge(), santa = i % 3 !== 1;
   m.add(soft(1.12, .12, 2.2), '#22242a', 0, .34, .02).add(soft(1.16, .42, .5, .09), color, 0, .56, -.92, -.18).add(soft(1.16, .4, .85, .07), color, 0, .55, .66).add(soft(1.1, .07, .22), '#17181b', 0, .34, -1.17).add(soft(1.1, .07, .16), '#17181b', 0, .36, 1.13);
   m.add(soft(1.08, .12, .5, .04), '#d8ccb0', 0, .76, .32).add(soft(1.08, .44, .1, .04), '#d8ccb0', 0, 1.04, .6, .16).add(soft(1.02, .3, .06, .02), '#2a2c31', 0, .82, -.62, -.4);
   for (const s of [-1, 1]) { limb(m, [s * .53, .72, -.74], [s * .5, 1.86, -.52], .016, '#d5d8da'); limb(m, [s * .53, .74, .72], [s * .5, 1.86, .66], .016, '#d5d8da'); }
-  m.add(soft(1.24, .06, 1.62, .025), i % 2 ? '#e9e5da' : color, 0, 1.9, .06).add(new THREE.TorusGeometry(.17, .014, 8, 24), '#141416', -.27, 1.08, -.3, -.9); limb(m, [-.27, 1.06, -.32], [-.27, .8, -.6], .016, '#222');
-  person(m, -.27, santa, true); if (i % 2 === 0) person(m, .28, !santa, false);
+  m.add(soft(1.24, .06, 1.62, .025), i % 2 ? '#e9e5da' : color, 0, 1.9, .06); if (!yours) m.add(new THREE.TorusGeometry(.17, .014, 8, 24), '#141416', -.27, 1.08, -.3, -.9); limb(m, [-.27, 1.06, -.32], [-.27, .8, -.6], .016, '#222');
+  if (!yours) { person(m, -.27, santa, true); if (i % 2 === 0) person(m, .28, !santa, false); }
   if (i % 3 === 0) for (const s of [-1, 1]) { limb(m, [s * .3, 1.92, -.5], [s * .42, 2.3, -.45], .02, '#6b4526'); limb(m, [s * .36, 2.1, -.48], [s * .54, 2.2, -.5], .016, '#6b4526'); limb(m, [s * .42, 2.28, -.45], [s * .34, 2.44, -.5], .015, '#6b4526'); } // antlers
   if (i % 3 === 0) m.add(ball, '#e01818', 0, .62, -1.2, 0, 0, 0, .085);
   for (let k = 0; k < 7; k++) m.add(canGeometry(k % 3, false), '#bfc7cf', -.4 + .13 * k, .79 + .03 * (k % 2), .92, Math.PI / 2, 0, k); // empties in the back
   return m.done();
+}
+
+/** The one you drive. The steering wheel is separate, so it turns. */
+export function ownCart(envMap) {
+  const group = new THREE.Group(), m = new THREE.Mesh(cartGeometry(3, '#1f7a45', true), new THREE.MeshPhysicalMaterial({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 })); m.castShadow = m.receiveShadow = true; group.add(m);
+  const dark = new THREE.MeshStandardMaterial({ color: '#15161a', roughness: .6 }), column = new THREE.Group(), wheel = new THREE.Group(); column.position.set(-.27, 1.08, -.3); column.rotation.x = -.9; group.add(column); column.add(wheel);
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.17, .014, 10, 36), dark), new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .02, 18).rotateX(Math.PI / 2), dark)); for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.165, .022, .008), dark), a = i * 2.094 + .52; s.position.set(.083 * Math.cos(a), .083 * Math.sin(a), 0); s.rotation.z = a; wheel.add(s); }
+  const tire = new THREE.CylinderGeometry(.22, .22, .17, 24).rotateZ(Math.PI / 2), wheels = [[-.5, -.8], [.5, -.8], [-.5, .74], [.5, .74]].map(([a, b]) => { const w = new THREE.Mesh(tire, dark); w.position.set(a, .22, b); w.rotation.order = 'YXZ'; w.castShadow = true; group.add(w); return w; });
+  return { group, wheel, wheels };
 }
 
 export function makeCarts(scene, envMap, avoid, x, z) {
