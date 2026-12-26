@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HELIPAD, RUNWAY, SUN } from './field.js';
 import { APRONS, CORE, GRASS, ROADS, TAXI_LINES } from './map.js';
+import { LITE, makePacer } from './quality.js';
 import { makeRiver } from './river.js';
 import { pittsModel } from './pitts.js';
 import { makeHints } from './hints.js';
@@ -15,14 +16,14 @@ import { canGeometry, makeCans } from './cans.js';
 import * as sound from './sound.js';
 
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // smoothed in the target below, not twice
+renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.5 : 2)); renderer.setClearColor('#cbbfa8');
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(88, 1, .05, 12000);
 scene.fog = new THREE.FogExp2('#b9c4d2', .00022);
 
 const sun = new THREE.Vector3(...SUN);
-const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new THREE.ShaderMaterial({
+const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 12, 0, 2 * Math.PI, 0, Math.PI / 2), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: sun } },
   vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `varying vec3 d; uniform vec3 sun;
@@ -35,9 +36,8 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new THREE.Sha
       vec3 day = mix(vec3(.6, .7, .8), vec3(.17, .36, .72), smoothstep(0., .5, up)); day = mix(day, vec3(1.1, .78, .42), pow(s, 5.) * .6 * (1. - smoothstep(.05, .6, up)));
       vec3 c = day + vec3(1., .6, .25) * (pow(s, 9.) * .25 + pow(s, 90.) * .7) + vec3(9., 7., 4.) * smoothstep(.99985, .9999, s);
       // Cumulus: thick where the noise is high, brighter where it thins toward the sun.
-      float n = puffs(v), cover = smoothstep(.565, .64, n) * smoothstep(.0, .05, up), lit = clamp(.5 + (n - puffs(v + (sun + vec3(0, .35, 0)) * .035)) * 7., 0., 1.);
-      vec3 cloud = mix(vec3(.42, .44, .5), vec3(1.25, 1.06, .82), lit);
-      c = mix(c, cloud, cover * .93);
+      float n = puffs(v), cover = smoothstep(.565, .64, n) * smoothstep(.0, .05, up), lit = 0.;
+      if (cover > .002) { lit = clamp(.5 + (n - puffs(v + (sun + vec3(0, .35, 0)) * .035)) * 7., 0., 1.); c = mix(c, mix(vec3(.42, .44, .5), vec3(1.25, 1.06, .82), lit), cover * .93); }
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -46,12 +46,12 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new THREE.Sha
 const ambient = new THREE.HemisphereLight('#9dbcf0', '#6b5a48', 1);
 const light = new THREE.DirectionalLight('#ffc07a', 5);
 scene.add(sky, ambient, light, light.target);
-const REACH = 110, MAP = 4096;
+const REACH = LITE ? 60 : 110, MAP = LITE ? 2048 : 4096;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; light.castShadow = true; light.shadow.mapSize.set(MAP, MAP); light.shadow.normalBias = .035; light.shadow.bias = -.0003;
 Object.assign(light.shadow.camera, { left: -REACH, right: REACH, top: 24, bottom: -24, near: 1, far: 420 });
 // The sky, as light on everything that has a sheen.
 const skyOnly = new THREE.Scene(), below = new THREE.Mesh(new THREE.CircleGeometry(8000, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#3a342e' }));
-below.position.y = -300; skyOnly.add(new THREE.Mesh(sky.geometry, sky.material), below);
+below.position.y = -300; skyOnly.add(new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), sky.material), below);
 const environment = new THREE.PMREMGenerator(renderer).fromScene(skyOnly, 0, 1, 12000).texture;
 // Stones and stains from world position, fading out before they shimmer. Stands in until there are scanned textures.
 const grain = s => {
@@ -60,34 +60,39 @@ const grain = s => {
     varying vec2 ground;
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float value(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-    float stones(float size) { vec2 p = ground / size; return (value(p) - .5) * (1. - smoothstep(.25, .8, max(length(dFdx(p)), length(dFdy(p))))); }`)
+    float stones(float size, float wide) { return wide < .8 * size ? (value(ground / size) - .5) * (1. - smoothstep(.25, .8, wide / size)) : 0.; }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-    diffuseColor.rgb *= 1. + .9 * stones(.005) + .55 * stones(.014) + .3 * stones(.09) + .3 * stones(.9) + .25 * stones(5.);
-    { vec2 p = ground / .5; float far = smoothstep(34., 47., length(vViewPosition)); // cans too far away to draw
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .82, .86), far * smoothstep(420., 90., length(vViewPosition)) * step(.93, hash(floor(p))) * step(length(fract(p) - .5), .3) * step(.3, value(ground / 9.)) * .6); }`);
+    { float wide = max(length(dFdx(ground)), length(dFdy(ground)));
+      diffuseColor.rgb *= 1. + .9 * stones(.005, wide) + .55 * stones(.014, wide) + .3 * stones(.09, wide) + .3 * stones(.9, wide) + .25 * stones(5., wide); }
+    { float deep = length(vViewPosition), far = smoothstep(${LITE ? '16., 25.' : '34., 47.'}, deep) * smoothstep(420., 90., deep); // cans too far away to draw
+      if (far > 0.) { vec2 p = ground / .5; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .82, .86), far * step(${LITE ? '.965' : '.93'}, hash(floor(p))) * step(length(fract(p) - .5), .3) * step(.3, value(ground / 9.)) * .6); } }`);
 };
 const LANES = [[[-160, -119], [44, -77.5]], [[190, -132], [310, -106]], [[-262, -92], [-250, -172]], [[-233, -48], [-226, -98], [-222, -122]], [[-418, -32], [-412, -140]], [[385, 66], [440, 71], [540, 84]], [[-210, -165], [-175, -165]], [[-160, -88], [-30, -62]]];
-let layer = 0;
-const lay = (geometry, color) => {
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 1, depthWrite: false, side: THREE.DoubleSide }); material.onBeforeCompile = grain;
-  const m = new THREE.Mesh(geometry, material); m.receiveShadow = true; m.renderOrder = ++layer - 1000; m.frustumCulled = false; scene.add(m);
-};
+// Paving, grass and paint are all flat and stacked. They go into one mesh, top layer first, and the stencil keeps each
+// pixel to whichever got there first: nothing flickers, and nothing is painted that something else will cover.
+const layers = [], lay = (geometry, color) => { layers.push([(geometry.index ? geometry.toNonIndexed() : geometry).attributes.position.array, new THREE.Color(color)]); };
+function pave() {
+  const pos = [], col = [];
+  for (const [p, c] of layers.reverse()) for (let i = 0; i < p.length; i += 9) {
+    const up = (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i]) - (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]); if (!up) continue;
+    for (const k of up > 0 ? [0, 3, 6] : [0, 6, 3]) { pos.push(p[i + k], 0, p[i + k + 2]); col.push(c.r, c.g, c.b); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); material.onBeforeCompile = grain;
+  const m = new THREE.Mesh(g, material); m.receiveShadow = true; m.renderOrder = -1000; m.frustumCulled = false; scene.add(m);
+}
 const area = (points, color) => lay(new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2), color);
 const line = (points, width, color) => { // a painted line or a road, with mitred corners
   const pos = [], index = []; points.forEach(([x, z], i) => { const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * width / 2, nz = (b[0] - a[0]) / l * width / 2; pos.push(x + nx, 0, z + nz, x - nx, 0, z - nz); if (i) index.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1); });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); lay(g, color);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); lay(g, color);
 };
 const middle = points => { // a point every few metres, moved to halfway between the hangars on either side
   const out = []; for (let i = 1; i < points.length; i++) { const [a, b] = points[i - 1], [c, d] = points[i], l = Math.hypot(c - a, d - b), n = Math.ceil(l / 4), nx = -(d - b) / l, nz = (c - a) / l;
     for (let k = i > 1 ? 1 : 0; k <= n; k++) { const x = a + (c - a) * k / n, z = b + (d - b) * k / n, room = s => { let q = 0; while (q < 22 && !blocked(x + s * nx * q, z + s * nz * q)) q += .25; return q; }, p = room(1), m = room(-1); out.push([x, z, p < 22 && m < 22 ? (p - m) / 2 : null, nx, nz]); } }
   const known = out.filter(o => o[2] !== null).map(o => o[2]).sort((a, b) => a - b), usual = known[known.length >> 1] ?? 0; return out.map(([x, z, , nx, nz]) => [x + nx * usual, z + nz * usual]);
 };
-const flat = (w, d, x, z, color) => { // paving, stacked by draw order so nothing flickers
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 1, depthWrite: false }); material.onBeforeCompile = grain;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), material); m.receiveShadow = true;
-  m.position.set(x, 0, z); m.renderOrder = ++layer - 1000; scene.add(m);
-};
-sky.renderOrder = -2000;
+const flat = (w, d, x, z, color) => lay(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, 0, z), color);
+sky.renderOrder = 900; // after everything solid, so only the sky you can see gets drawn
 flat(14000, 14000, 0, 0, '#8a7a45');
 makeRiver(scene, grain);
 area(CORE, '#474c55');
@@ -109,8 +114,9 @@ for (const [s, bar, tail, tip] of [[1, 344, 411, 375], [-1, 352, 410, 384]]) {
 flat(HELIPAD.size, HELIPAD.size, HELIPAD.x, HELIPAD.z, '#4b4846');
 const paint = (text, x, z, w, h, turn) => { // painted letters, the top toward -z before turning
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#e9e4d8'; g.textAlign = 'center'; g.font = '700 560px Arial, sans-serif'; g.fillText(text, 256, 456, 500);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), alphaTest: .5, roughness: 1, depthWrite: false })); m.position.set(x, 0, z); m.rotation.y = turn; m.renderOrder = ++layer - 1000; scene.add(m);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), alphaTest: .5, roughness: 1, depthWrite: false })); m.position.set(x, 0, z); m.rotation.y = turn; m.renderOrder = -900; scene.add(m);
 };
+pave();
 paint('22', 329, 0, 15, 20, Math.PI / 2); paint('4', -337, 0, 9, 20, -Math.PI / 2); // each read on landing
 paint('H', HELIPAD.x, HELIPAD.z, 8, 10, Math.PI / 2);
 
@@ -118,7 +124,12 @@ const pitts = makePitts(scene, pittsModel());
 
 const cans = makeCans(scene, environment, density, sun);
 const airport = makeAirport(scene, environment, sun);
-{ const m = new THREE.InstancedMesh(canGeometry(), cans.material, airport.stack.length), o = new THREE.Object3D(); airport.stack.forEach(([x, y, z, a], i) => { o.position.set(x, y, z); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; scene.add(m); }
+// The trees of cans: plain ones from a distance, better ones up close.
+const trees = airport.props.map(([x, z], n) => {
+  const each = airport.stack.length / airport.props.length, o = new THREE.Object3D(), list = airport.stack.slice(n * each, (n + 1) * each);
+  const [far, near] = [canGeometry(0, false), canGeometry(0, true, 14)].map(g => { const m = new THREE.InstancedMesh(g, cans.material, each); list.forEach(([x, y, z, a], i) => { o.position.set(x, y, z); o.rotation.y = a; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; scene.add(m); return m; });
+  return { x, z, far, near };
+});
 pitts.smoke.color.value.set('#f3e6d6');
 const rider = makeRider(environment, cans.material, ownCart(environment, cans.material)); scene.add(rider.group);
 const score = document.getElementById('score'); let crunched = 0, wobble = 0, shake = 0;
@@ -165,7 +176,7 @@ function blackOut() { if (out < 0) { out = 0; elsewhere = false; } } // lights o
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
 const tally = () => { score.textContent = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : ''].filter(Boolean).join(' · '); };
 // What you see goes through your eyes last.
-const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, pep: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 } },
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4, stencilBuffer: true }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, pep: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 } },
   vertexShader: 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `varying vec2 p; uniform sampler2D view; uniform float drunk, pep, t, still, lids;
     void main() {
@@ -174,7 +185,7 @@ const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, sa
       vec2 two = k * k * .03 * vec2(1. + .5 * sin(t * .7), .25 * sin(t * .9)), soft = c * drunk * .035 * smoothstep(.04, .4, edge);
       vec3 a = texture2D(view, q + two).rgb, b = texture2D(view, q - two).rgb;
       vec3 col = mix(a, b, .5 * smoothstep(0., .25, k) * .85);
-      col = mix(col, (texture2D(view, q + soft).rgb + texture2D(view, q - soft).rgb + texture2D(view, q + 2. * soft).rgb + texture2D(view, q - 2. * soft).rgb) * .25, smoothstep(.03, .3, edge) * min(1., drunk * 1.6));
+      if (drunk > .002) col = mix(col, (texture2D(view, q + soft).rgb + texture2D(view, q - soft).rgb + texture2D(view, q + 2. * soft).rgb + texture2D(view, q - 2. * soft).rgb) * .25, smoothstep(.03, .3, edge) * min(1., drunk * 1.6));
       col = mix(vec3(dot(col, vec3(.3, .6, .1))), col, 1. + .25 * drunk) * mix(vec3(1), vec3(1.07, 1., .9), drunk) * (1. - drunk * .9 * smoothstep(.12, .6, edge));
       float grey = dot(col, vec3(.3, .6, .1)), dull = 1. - (max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))) / (max(col.r, max(col.g, col.b)) + .001);
       col = max(mix(vec3(grey), col, 1. + pep * (.55 + .6 * dull)), 0.); // a zin: every color turned up, the dull ones most
@@ -191,13 +202,19 @@ canvas.addEventListener('pointermove', e => {
 });
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; ride.narrow = Math.min(1, camera.aspect); camera.updateProjectionMatrix(); const d = renderer.getDrawingBufferSize(new THREE.Vector2()); target.setSize(d.x, d.y); pitts.smoke.px.value = d.y / 2; }
 addEventListener('resize', size); size();
+const pace = makePacer(renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); size(); });
 
 const hints = makeHints(rider, camera), reach = makeReach(canvas, camera, rider.things, name => { // the thing itself, instead of its key
   const [act, code] = { sip: [drink, 'KeyQ'], zin: [zin, 'KeyE'], hello: [flipOff, 'Enter'] }[name]; act(); hints.press(code);
 });
 let last = 0, before = 0;
 const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
+// Shaders compile in the background while the page still says it is loading.
+renderer.setRenderTarget(target); const ready = renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(null); await ready;
+const loading = document.getElementById('loading');
 renderer.setAnimationLoop(ms => {
+  if (loading.isConnected && last) { loading.classList.add('done'); setTimeout(() => loading.remove(), 500); }
+  pace(ms);
   const real = Math.min(ms / 1000 - before, .05); before = ms / 1000;
   buzz = Math.max(0, buzz - real / 14); pep = ease(pep, THREE.MathUtils.smoothstep(buzz, 0, .4), 3, real); // a zin: fourteen seconds, fading at the end
   const dt = real * (1 + .35 * pep), t = last + dt; last = t; // and the whole world hurries up
@@ -247,6 +264,7 @@ renderer.setAnimationLoop(ms => {
   const flatOut = down ? THREE.MathUtils.smoothstep(3 - down, 0, .35) * THREE.MathUtils.smoothstep(down, 0, .9) * (calm.matches ? .25 : 1) : 0;
   shake += (-90 * wobble - 9 * shake) * dt; wobble = Math.max(-1, Math.min(1, wobble + shake * dt)); ride.jolt = wobble; // a damped spring
   airport.update(ride.x, ride.z);
+  for (const k of trees) { const close = !LITE && Math.hypot(k.x - ride.x, k.z - ride.z) < 14; k.near.visible = close; k.far.visible = !close; }
   rider.group.position.set(ride.x, .16 * flatOut, ride.z); rider.group.rotation.set(0, ride.heading, fell * 1.32 * flatOut, 'YXZ');
   camera.position.copy(rider.update(ride, t, dt)).applyMatrix4(rider.group.matrixWorld);
   // Shadows follow you, in whole steps so their edges do not crawl.

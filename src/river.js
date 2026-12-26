@@ -1,6 +1,7 @@
 // The Santa Clara riverbed: a wide dry sandy wash four metres below the field, behind a bank of scrub, with the
 // green river corridor beyond it and farmland on the far side. Shaped by eye from aerial photos.
 import * as THREE from 'three';
+import { LITE } from './quality.js';
 
 const h2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }, ss = THREE.MathUtils.smoothstep;
 const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), k = t => t * t * (3 - 2 * t), a = k(x - i), b = k(y - j); return (h2(i, j) * (1 - a) + h2(i + 1, j) * a) * (1 - b) + (h2(i, j + 1) * (1 - a) + h2(i + 1, j + 1) * a) * b; };
@@ -16,7 +17,7 @@ export function height(x, z) {
 }
 
 export function makeRiver(scene, grain) {
-  const NX = 420, NZ = 150, pos = [], col = [], index = [], c = new THREE.Color(), C = s => new THREE.Color(s);
+  const NX = LITE ? 210 : 420, NZ = LITE ? 90 : 150, pos = [], col = [], index = [], c = new THREE.Color(), C = s => new THREE.Color(s);
   const sand = C('#cdb995'), pale = C('#e0d2b4'), mud = C('#94805f'), scrub = C('#5f6238'), green = C('#33451f'), wet = C('#2c3a35'), FIELDS = ['#7d6248', '#8c7456', '#4f6b2c', '#6a5540', '#9a8560'].map(C);
   for (let i = 0; i <= NX; i++) { const u = i / NX * 2 - 1, x = 1500 * Math.sign(u) * Math.abs(u) ** 1.25;
     for (let j = 0; j <= NZ; j++) { const z = edge(x) + 560 * (j / NZ) ** 1.45; pos.push(x, height(x, z), z);

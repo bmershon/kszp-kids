@@ -18,15 +18,15 @@ He asked for Busch Light cans. The plan here is an original silver light-beer ca
 
 ## House style, from the other sims
 
-Static ES modules, no build step, no runtime dependencies, three.js r188 in `vendor/`, `serve.mjs` for local use, `.nojekyll`, Pages from the root of `main`. Use relative URLs only, since Pages serves this under `/kszp-kids/`. `src/airframe.js` and `src/pitts.js` are copied unchanged from `../arresti-roll-simulator`; both are in metres with x right, y up, nose toward -z. The Stearman and Cub should be built from the same `airframe.js` parts. That repo's `src/sound.js` and `src/scenery.js` are worth reading too.
+Static ES modules, no build step, no runtime dependencies, three.js r188 in `vendor/` (minified with esbuild, every name kept), `serve.mjs` for local use, `.nojekyll`, Pages from the root of `main`. Use relative URLs only, since Pages serves this under `/kszp-kids/`. `src/airframe.js` and `src/pitts.js` are copied unchanged from `../arresti-roll-simulator`; both are in metres with x right, y up, nose toward -z. The Stearman and Cub should be built from the same `airframe.js` parts. That repo's `src/sound.js` and `src/scenery.js` are worth reading too.
 
 ## State
 
-Done: real footprints, aprons, taxi lines and roads from OpenStreetMap (`src/map.js`, ODbL, credit required on the page); hangars, cafe, mountains, wires, lights (`src/airport.js`); cans with crunch and kick (`src/cans.js`); board, legs, arm and can (`src/rider.js`); eight golf carts that plan routes, race, and knock you off (`src/carts.js`); one Pitts flying the closed routine with smoke (`src/aerobatics.js`); sips that make you drunker (`src/main.js`); random starting places; key hints (`src/hints.js`); clicking or tapping things to use them (`src/reach.js`); phone buttons and tilt steering (`src/tilt.js`). Textures are drawn in code, not scanned. The cafe's building is a guess.
+Done: real footprints, aprons, taxi lines and roads from OpenStreetMap (`src/map.js`, ODbL, credit required on the page); hangars, cafe, mountains, wires, lights (`src/airport.js`); cans with crunch and kick (`src/cans.js`); board, legs, arm and can (`src/rider.js`); eight golf carts that plan routes, race, and knock you off (`src/carts.js`); one Pitts flying the closed routine with smoke (`src/aerobatics.js`); sips that make you drunker (`src/main.js`); random starting places; key hints (`src/hints.js`); clicking or tapping things to use them (`src/reach.js`); phone buttons and tilt steering (`src/tilt.js`); a lighter version for phones and resolution that drops when frames are slow (`src/quality.js`, `?lite=1` or `?lite=0` to force it). Textures are drawn in code, not scanned. The cafe's building is a guess.
 
 Brooks decided on December 25, 2026, and this overrides the plan below: always golden hour, no dusk or moonlight; the sun due west; the only sound is cans crunching, no motors; one Pitts, flying, none parked; runway with thick white dashes and 4 and 22 at its ends; yellow lines on taxiways and hangar rows; fewer cans, for speed; Enter gives the finger, T toggles drunk, space blacks you out and moves you; you start in a golf cart, and C swaps between it and the Onewheel; the cart has a cup holder with a beer in it, and Q drinks from it; in the cart E pops a zin (the tin is an invented one), which saturates the colors and speeds the world up for a while; sips make you drunk, zins make you drunk faster.
 
-Still to do: people throwing cans, Stearmans and Cub, riding by itself, chase view, scanned textures, slowing-down fallback.
+Still to do: people throwing cans, Stearmans and Cub, riding by itself, chase view, scanned textures.
 
 ## The airport
 

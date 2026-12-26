@@ -2,6 +2,7 @@
 // You stand sideways, left foot forward, so your toes point to +x and your head is turned along -z.
 import * as THREE from 'three';
 import { canGeometry } from './cans.js';
+import { LITE, physical as material } from './quality.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TIRE = .145, DECK = .192, STANCE = .235;
 const THIGH = .455, SHIN = .435, HOLD = .75; // HOLD: how far your right hand turns to take a can
@@ -28,7 +29,7 @@ const grit = () => Math.random();
 function skin(rows, n, material) {
   const g = new THREE.BufferGeometry(), count = rows * (n + 1), uv = new Float32Array(count * 2), index = [];
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   for (let i = 0, k = 0; i < rows; i++) for (let j = 0; j <= n; j++, k++) {
     uv[2 * k] = j / n; uv[2 * k + 1] = i / (rows - 1);
     if (i && j) index.push(k, k - n - 2, k - 1, k, k - n - 1, k - n - 2);
@@ -36,7 +37,12 @@ function skin(rows, n, material) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(index);
   const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
   m.finish = () => {
-    g.computeVertexNormals(); const N = g.attributes.normal;
+    const p = g.attributes.position.array, N = g.attributes.normal, q = N.array; q.fill(0);
+    for (let t = 0; t < index.length; t += 3) { // same sums as computeVertexNormals, without the objects: this runs every frame
+      const a = 3 * index[t], b = 3 * index[t + 1], c = 3 * index[t + 2], ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; q[a] += x; q[a + 1] += y; q[a + 2] += z; q[b] += x; q[b + 1] += y; q[b + 2] += z; q[c] += x; q[c + 1] += y; q[c + 2] += z;
+    }
+    for (let i = 0; i < q.length; i += 3) { const l = Math.sqrt(q[i] * q[i] + q[i + 1] * q[i + 1] + q[i + 2] * q[i + 2]) || 1; q[i] /= l; q[i + 1] /= l; q[i + 2] /= l; }
     for (let i = 0; i < rows; i++) {
       const a = i * (n + 1), b = a + n, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1;
       N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l);
@@ -57,7 +63,7 @@ const lerp = (table, t) => { // table of [t, ...values], eased between rows
 };
 
 export function makeRider(envMap, canMaterial, cart) {
-  const physical = o => new THREE.MeshPhysicalMaterial({ envMap, envMapIntensity: .8, side: THREE.DoubleSide, ...o });
+  const physical = o => material({ envMap, envMapIntensity: .8, side: THREE.DoubleSide, ...o });
   const group = new THREE.Group(), board = new THREE.Group(); group.add(board, cart.group); board.position.y = TIRE; // tilts about the axle
   const add = (parent, geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
 
@@ -134,35 +140,45 @@ export function makeRider(envMap, canMaterial, cart) {
     map: texture(512, [3, 7], true, (x, y) => { const v = .8 + .13 * twill(x, y) + .22 * (grit() - .5) + .1 * (noise(x * .5, y / 40) - .5); return [62 * v, 82 * v, 118 * v]; }),
     bumpMap: texture(512, [3, 7], false, (x, y) => 128 + 60 * twill(x, y) + 50 * grit()), bumpScale: .6 });
   const thread = physical({ color: '#a8703a', roughness: .8 });
-  const ROWS = 84, AROUND = 40, legs = [-1, 1].map(s => {
+  const ROWS = LITE ? 48 : 84, AROUND = LITE ? 24 : 40, legs = [-1, 1].map(s => {
     const m = skin(ROWS, AROUND, denim), seam = [-1, 1].map(() => { const t = skin(ROWS, 5, thread); group.add(t); return t; }); group.add(m); return { s, m, seam };
   });
   const radius = [[0, .098], [.2, .09], [.42, .07], [.5, .068], [.6, .066], [.8, .061], [1, .066]];
   const P = V(), T = V(), A = V(), B = V(), Q = V(), d = V();
   const front = V(1, 0, 0), pedals = shoes.map(s => { const c = s.clone(); cart.group.add(c); return c; });
-  function poseLeg({ s, m, seam }, hip, knee, ankle) {
-    const pos = m.geometry.attributes.position, col = m.geometry.attributes.color;
+  const wrinkles = s => { // everything about the cloth that does not depend on the pose, worked out once
+    const n = ROWS * (AROUND + 1), rest = new Float32Array(n), bunch = new Float32Array(n), worn = new Float32Array(n), size = new Float32Array(n), cos = [], sin = [];
+    for (let j = 0; j <= AROUND; j++) { const a = (j % AROUND) / AROUND * 2 * Math.PI; cos.push(Math.cos(a)); sin.push(Math.sin(a)); }
+    for (let i = 0, k = 0; i < ROWS; i++) {
+      const v = i / (ROWS - 1), [r] = lerp(radius, v), nearKnee = Math.exp(-(((v - .5) / .09) ** 2)), nearHem = THREE.MathUtils.smoothstep(v, .74, .95), nearHip = 1 - THREE.MathUtils.smoothstep(v, .02, .24);
+      for (let j = 0; j <= AROUND; j++, k++) {
+        const c = cos[j], q = sin[j], wob = noise(c * 1.7 + 9 * s + 20, q * 1.7 + v * 5 + 20) - .5;
+        const ridge = (f, slope, o) => { const w = Math.sin(v * f + slope * q + 5 * wob + o); return Math.sign(w) * Math.abs(w) ** .8; };
+        bunch[k] = .0065 * nearKnee * (.35 + .65 * Math.max(0, -c)) * ridge(120, 1.6, 0); // behind the knee, more as it bends
+        rest[k] = .0055 * nearHem * ridge(92, 1.3 * s, 1) + .005 * nearHip * ridge(60, 2.6, 2) + .0028 * ridge(31, 2.2, s) + .012 * wob;
+        size[k] = r + (v > .975 ? .0022 : 0) + .008 * nearKnee * Math.max(0, c); worn[k] = .5 * Math.max(0, c) ** 2 * (Math.exp(-(((v - .25) / .16) ** 2)) + .8 * nearKnee);
+      }
+    }
+    return { rest, bunch, worn, size, cos, sin };
+  };
+  for (const leg of legs) leg.cloth = wrinkles(leg.s);
+  function poseLeg({ m, seam, cloth: { rest, bunch, worn, size, cos, sin } }, hip, knee, ankle) {
+    const pos = m.geometry.attributes.position.array, col = m.geometry.attributes.color.array;
     const bend = Math.PI - d.copy(hip).sub(knee).angleTo(Q.copy(ankle).sub(knee)), e = .1; // knee turns over this much of the length
     for (let i = 0, k = 0; i < ROWS; i++) {
       const v = i / (ROWS - 1), t = v * 2 - 1; // -1 hip, 0 knee, 1 hem
-      const soft = (Math.sqrt(t * t + e * e) - e) / (Math.sqrt(1 + e * e) - e), dt = t / Math.sqrt(t * t + e * e), h = (soft - t) / 2, l = (soft + t) / 2;
+      const soft = (Math.sqrt(t * t + e * e) - e) / (Math.sqrt(1 + e * e) - e), dt = t / Math.sqrt(t * t + e * e), h = (soft - t) / 2, l = (soft + t) / 2, cuff = .82 + (v > .97 ? .15 : 0);
       P.copy(knee).multiplyScalar(1 - h - l).addScaledVector(hip, h).addScaledVector(ankle, l);
       T.copy(ankle).sub(knee).multiplyScalar((dt + 1) / 2).addScaledVector(d.copy(knee).sub(hip), (1 - dt) / 2).normalize();
       A.copy(front).addScaledVector(T, -front.dot(T)).normalize(); B.crossVectors(T, A); // A is the front of the leg
-      const [r] = lerp(radius, v), nearKnee = Math.exp(-(((v - .5) / .09) ** 2)), nearHem = THREE.MathUtils.smoothstep(v, .74, .95), nearHip = 1 - THREE.MathUtils.smoothstep(v, .02, .24);
       for (let j = 0; j <= AROUND; j++, k++) {
-        const a = (j % AROUND) / AROUND * 2 * Math.PI, c = Math.cos(a), q = Math.sin(a), wob = noise(c * 1.7 + 9 * s + 20, q * 1.7 + v * 5 + 20) - .5;
-        const ridge = (f, slope, o) => { const w = Math.sin(v * f + slope * q + 5 * wob + o); return Math.sign(w) * Math.abs(w) ** .8; };
-        const fold = .0065 * nearKnee * bend * (.35 + .65 * Math.max(0, -c)) * ridge(120, 1.6, 0) // bunched behind the knee
-          + .0055 * nearHem * ridge(92, 1.3 * s, 1) + .005 * nearHip * ridge(60, 2.6, 2) + .0028 * ridge(31, 2.2, s) + .012 * wob;
-        const hem = v > .975 ? .0022 : 0, R = r + fold + hem + .008 * nearKnee * Math.max(0, c);
-        pos.setXYZ(k, P.x + R * (A.x * c * 1.06 + B.x * q), P.y + R * (A.y * c * 1.06 + B.y * q), P.z + R * (A.z * c * 1.06 + B.z * q));
-        const worn = .5 * Math.max(0, c) ** 2 * (Math.exp(-(((v - .25) / .16) ** 2)) + .8 * nearKnee), shade = Math.max(.3, .82 + 42 * fold + worn + (v > .97 ? .15 : 0));
-        col.setXYZ(k, shade, shade, shade * (1 - .06 * worn));
+        const fold = rest[k] + bend * bunch[k], R = size[k] + fold, c = R * cos[j] * 1.06, q = R * sin[j], o = 3 * k;
+        pos[o] = P.x + A.x * c + B.x * q; pos[o + 1] = P.y + A.y * c + B.y * q; pos[o + 2] = P.z + A.z * c + B.z * q;
+        const shade = Math.max(.3, cuff + 42 * fold + worn[k]); col[o] = col[o + 1] = shade; col[o + 2] = shade * (1 - .06 * worn[k]);
       }
       seam.forEach((t, side) => { // a stitched ridge down each side
-        const at = i * (AROUND + 1) + (side ? 11 : 30), o = Q.fromBufferAttribute(pos, at), tp = t.geometry.attributes.position;
-        for (let j = 0; j <= 5; j++) { const a = j / 5 * 2 * Math.PI, w = (i * 7 % 3 ? .0013 : .0008); tp.setXYZ(i * 6 + j, o.x + w * Math.cos(a), o.y, o.z + w * Math.sin(a)); }
+        const o = 3 * (i * (AROUND + 1) + Math.round((side ? .275 : .75) * AROUND)), tp = t.geometry.attributes.position.array;
+        for (let j = 0; j <= 5; j++) { const a = j / 5 * 2 * Math.PI, w = (i * 7 % 3 ? .0013 : .0008), n = 3 * (i * 6 + j); tp[n] = pos[o] + w * Math.cos(a); tp[n + 1] = pos[o + 1]; tp[n + 2] = pos[o + 2] + w * Math.sin(a); }
       });
     }
     m.finish(); seam.forEach(t => t.finish());
@@ -206,15 +222,17 @@ export function makeRider(envMap, canMaterial, cart) {
   // Your right hand round the beer from the cup holder: the same hand, mirrored, with a can that is not.
   const hand3 = new THREE.Group(), mirrored = new THREE.Group(), cold = add(hand3, canGeometry(0), canMaterial, 0, -.03, 0); mirrored.scale.x = -1; for (const c of grip.children) mirrored.add(c.clone()); hand3.add(mirrored); group.add(hand3); hand3.visible = false; cold.rotation.y = -.35 - HOLD;
   const wrist = V(), elbow = V(), shoulder = V();
+  const sleeve = { cos: [], sin: [], fold: [], r: [] }; for (let j = 0; j <= 24; j++) { const a = (j % 24) / 24 * 2 * Math.PI; sleeve.cos.push(Math.cos(a)); sleeve.sin.push(Math.sin(a)); }
+  for (let i = 0; i < 44; i++) for (let j = 0; j <= 24; j++) { const v = i / 43, f = .004 * Math.sin(v * 46 + 1.5 * sleeve.sin[j] + 3 * noise(v * 5, 3)) * (v > .92 ? .2 : 1); sleeve.fold.push(f); sleeve.r.push((.062 - .024 * v + f + (v > .93 ? .004 : 0)) * Math.min(1, v * 9)); }
+  for (const a of [arm, arm2]) { const col = a.geometry.attributes.color, uv = a.geometry.attributes.uv; for (let i = 0, k = 0; i < 44; i++) for (let j = 0; j <= 24; j++, k++) { const s = .85 + 45 * sleeve.fold[k]; col.setXYZ(k, s, s, s); uv.setXY(k, j / 24 * .5, i / 43 * .9); } }
   function poseArm(arm) {
-    const pos = arm.geometry.attributes.position, col = arm.geometry.attributes.color, uv = arm.geometry.attributes.uv;
+    const pos = arm.geometry.attributes.position.array;
     for (let i = 0, k = 0; i < 44; i++) {
       const v = i / 43, q = 1 - v; P.set(0, 0, 0).addScaledVector(shoulder, q * q).addScaledVector(elbow, 2 * v * q).addScaledVector(wrist, v * v);
       T.copy(elbow).sub(shoulder).multiplyScalar(q).addScaledVector(d.copy(wrist).sub(elbow), v).normalize(); A.set(0, 1, 0).addScaledVector(T, -T.y).normalize(); B.crossVectors(T, A);
-      for (let j = 0; j <= 24; j++, k++) { const a = (j % 24) / 24 * 2 * Math.PI, f = .004 * Math.sin(v * 46 + 1.5 * Math.sin(a) + 3 * noise(v * 5, 3)) * (v > .92 ? .2 : 1), r = (.062 - .024 * v + f + (v > .93 ? .004 : 0)) * Math.min(1, v * 9), x = r * Math.cos(a), y = r * Math.sin(a);
-        pos.setXYZ(k, P.x + A.x * x + B.x * y, P.y + A.y * x + B.y * y, P.z + A.z * x + B.z * y); const s = .85 + 45 * f; col.setXYZ(k, s, s, s); uv.setXY(k, j / 24 * .5, v * .9); }
+      for (let j = 0; j <= 24; j++, k++) { const x = sleeve.r[k] * sleeve.cos[j], y = sleeve.r[k] * sleeve.sin[j], o = 3 * k; pos[o] = P.x + A.x * x + B.x * y; pos[o + 1] = P.y + A.y * x + B.y * y; pos[o + 2] = P.z + A.z * x + B.z * y; }
     }
-    uv.needsUpdate = true; arm.finish();
+    arm.finish();
   }
 
   // The rest of you is only there to finish your shadow.

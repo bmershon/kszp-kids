@@ -8,10 +8,29 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+<link rel="modulepreload" href="vendor/three/three.core.js">
+<link rel="modulepreload" href="vendor/three/three.module.js">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/quality.js">
+<link rel="modulepreload" href="src/map.js">
+<link rel="modulepreload" href="src/airport.js">
+<link rel="modulepreload" href="src/cans.js">
+<link rel="modulepreload" href="src/carts.js">
+<link rel="modulepreload" href="src/rider.js">
+<link rel="modulepreload" href="src/river.js">
+<link rel="modulepreload" href="src/field.js">
+<link rel="modulepreload" href="src/pitts.js">
+<link rel="modulepreload" href="src/airframe.js">
+<link rel="modulepreload" href="src/aerobatics.js">
+<link rel="modulepreload" href="src/hints.js">
+<link rel="modulepreload" href="src/reach.js">
+<link rel="modulepreload" href="src/tilt.js">
+<link rel="modulepreload" href="src/sound.js">
 <script type="module" src="src/main.js"></script>
 </head>
 <body>
 <canvas id="view" aria-label="Santa Paula Airport at sunset"></canvas>
+<div id="loading" role="status">Pouring out the cans…</div>
 <p id="help">Arrow keys to ride, drag to look around, or down at your feet. C swaps to the Onewheel and back, Q takes a sip, E pops a zin, T gets you drunk or sober, Enter says hello, Space blacks you out.</p>
 <p id="credit">Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
 <div id="pad">

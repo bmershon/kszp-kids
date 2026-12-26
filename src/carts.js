@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { blocked, paved } from './airport.js';
 import { canGeometry } from './cans.js';
+import { LITE, physical } from './quality.js';
 
 const TOP = 11, S = 4, X0 = -500, Z0 = -190, W = 265, H = 76; // metres per second; and the 4 m grid they plan on
 const at = i => [X0 + (i % W) * S, Z0 + Math.floor(i / W) * S];
@@ -73,7 +74,7 @@ function cartGeometry(i, color, yours = false) {
 const CUP = [.09, .9, -.5]; // right of the wheel, bottom of the cup
 /** The one you drive. The steering wheel is separate, so it turns. */
 export function ownCart(envMap, canMaterial) {
-  const group = new THREE.Group(), m = new THREE.Mesh(cartGeometry(3, '#1f7a45', true), new THREE.MeshPhysicalMaterial({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 })); m.castShadow = m.receiveShadow = true; group.add(m);
+  const group = new THREE.Group(), m = new THREE.Mesh(cartGeometry(3, '#1f7a45', true), physical({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 })); m.castShadow = m.receiveShadow = true; group.add(m);
   const dark = new THREE.MeshStandardMaterial({ color: '#15161a', roughness: .6 }), column = new THREE.Group(), wheel = new THREE.Group(); column.position.set(-.27, 1.08, -.3); column.rotation.x = -.9; group.add(column); column.add(wheel);
   wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.17, .014, 10, 36), dark), new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, .02, 18).rotateX(Math.PI / 2), dark)); for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.165, .022, .008), dark), a = i * 2.094 + .52; s.position.set(.083 * Math.cos(a), .083 * Math.sin(a), 0); s.rotation.z = a; wheel.add(s); }
   const tire = new THREE.CylinderGeometry(.22, .22, .17, 24).rotateZ(Math.PI / 2), wheels = [[-.5, -.8], [.5, -.8], [-.5, .74], [.5, .74]].map(([a, b]) => { const w = new THREE.Mesh(tire, dark); w.position.set(a, .22, b); w.rotation.order = 'YXZ'; w.castShadow = true; group.add(w); return w; });
@@ -87,9 +88,9 @@ export function ownCart(envMap, canMaterial) {
 }
 
 export function makeCarts(scene, envMap, avoid, x, z) {
-  const COLORS = ['#c21d1f', '#e8e2d0', '#1d6b3a', '#24478f', '#d99a1c', '#7a1f4a', '#2f8f8a', '#c9c9c4'], LIGHTS = ['#ff2a18', '#22ff48', '#2a62ff', '#ffae20', '#ff36c0'];
+  const COLORS = ['#c21d1f', '#e8e2d0', '#1d6b3a', '#24478f', '#d99a1c', '#7a1f4a', '#2f8f8a', '#c9c9c4'].slice(0, LITE ? 5 : 8), LIGHTS = ['#ff2a18', '#22ff48', '#2a62ff', '#ffae20', '#ff36c0'];
   const { route, nodes, at: place } = makeRoutes(avoid), pick = a => a[Math.floor(Math.random() * a.length)];
-  const paint = new THREE.MeshPhysicalMaterial({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 }), rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
+  const paint = physical({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 }), rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
   const wheel = new Merge().add(new THREE.CylinderGeometry(.22, .22, .17, 20), '#1a1918', 0, 0, 0, 0, 0, Math.PI / 2).add(new THREE.CylinderGeometry(.12, .12, .18, 6), '#c8cbcd', 0, 0, 0, 0, 0, Math.PI / 2).done();
   const c = document.createElement('canvas'); c.width = c.height = 128; const g2 = c.getContext('2d'), im = g2.createImageData(128, 128); for (let y = 0, i = 0; y < 128; y++) for (let q = 0; q < 128; q++, i += 4) { const d = 1 - y / 127, w = Math.abs(q - 63.5) / 64 / (.25 + .75 * d), v = 255 * Math.max(0, 1 - w * w) * Math.min(1, d * 6) * (1 - d) ** 1.3; im.data[i] = v; im.data[i + 1] = v * .9; im.data[i + 2] = v * .7; im.data[i + 3] = 255; } g2.putImageData(im, 0, 0);
   const beam = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, color: '#5a5a5a' }), lampM = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.4, 3.2) }), tailM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, .1, .05) });
