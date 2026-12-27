@@ -12,9 +12,10 @@ import { makeTilt } from './tilt.js';
 import { makeRider } from './rider.js';
 import { makePitts } from './aerobatics.js';
 import { makeCarts, ownCart } from './carts.js';
-import { blocked, density, makeAirport, paved, randomRoof, randomStart, roof } from './airport.js';
+import { doorways, blocked, density, makeAirport, paved, randomRoof, randomStart, roof } from './airport.js';
 import { makeKaren } from './karen.js';
 import { makePeople } from './people.js';
+import { makeRc } from './rc.js';
 import { makeRadio } from './radio.js';
 import { makeReport } from './report.js';
 import { makeSanta } from './santa.js';
@@ -153,8 +154,10 @@ else { // otherwise a different part of the field every time
   let last; try { last = JSON.parse(sessionStorage.getItem('start')); } catch { /* storage can be off */ }
   Object.assign(ride, randomStart(airport.props, last)); try { sessionStorage.setItem('start', JSON.stringify([ride.x, ride.z])); } catch { /* fine */ }
 }
-const carts = makeCarts(scene, environment, airport.props, ride.x, ride.z);
-const people = makePeople(scene, environment, cans.material, Array.from({ length: LITE ? 14 : 26 }, () => { const s = randomStart(airport.props); return [s.x, s.z]; }), [...airport.props, [ride.x, ride.z]]);
+const PILOTS = [[-60, -28.5], [70, -28.5], [200, -28.5], [-190, -28.5]].slice(0, LITE ? 3 : 4); // on the taxiway, runway side
+const carts = makeCarts(scene, environment, [...airport.props, ...PILOTS], ride.x, ride.z);
+const people = makePeople(scene, environment, cans.material, Array.from({ length: LITE ? 14 : 26 }, () => { const s = randomStart(airport.props); return [s.x, s.z]; }), [...airport.props, [ride.x, ride.z]], PILOTS, doorways()); // outside hangars, in the open ones, and on the taxiway with toy airplanes
+const rc = makeRc(scene, environment, people.list.filter(p => p.rc));
 const santa = makeSanta(scene, environment, cans.burst, roof), karen = makeKaren(scene, people.cloth, carts.routes), report = makeReport(), radio = makeRadio(() => tipsy);
 
 // Every sip makes you slightly drunker, and every zin more so: more weave, more sway, slower hands, and in the end two of everything.
@@ -261,7 +264,8 @@ function happenings(t, dt, px, pz, apart, turn) {
   if (dt > 0) { vx = ease(vx, Math.max(-14, Math.min(14, (ride.x - px) / dt)), 6, dt); vz = ease(vz, Math.max(-14, Math.min(14, (ride.z - pz) / dt)), 6, dt); }
   const awake = out < 0 && blink < 0 && !down && !tip.over, open = awake && !apart;
   const lob = people.update({ x: ride.x, z: ride.z, vx, vz, eye: eyeAt, ready: open && moved }, t, dt);
-  if (lob.caught) caught(); if (lob.leapt) radio.say(pick(['HEY!', 'Whoa!', 'Watch it!', 'Not the beer!', 'Merry Christmas to you too!']), 1.4);
+  if (lob.caught) caught(); rc.update(ride, dt); if (lob.leapt) radio.say(pick(lob.leapt === 'rc' ? ['My airplane!', 'I had it trimmed!', 'NOT NOW!'] : ['HEY!', 'Whoa!', 'Watch it!', 'Not the beer!', 'Merry Christmas to you too!']), 1.4);
+  if (lob.rude && !lob.leapt) radio.say(pick(['Nice cart!', 'Slow down!', 'Shut the door!', 'Get a real airplane!']), 1.4);
   if (lob.bonk) { tale.bonked++; tally(); wet = 1; shake += 13; level += (1 - level) * .013; sound.crunch(); radio.say(pick(['Bonk.', 'Right in the forehead.', 'Free beer!']), 1.6); }
   wet = Math.max(0, wet - dt / 4.5);
   const him = santa.update({ x: ride.x, z: ride.z, safe: !open || !moved || t < safe || ride.y > 2 }, t, dt); if (him.landed) radio.call('land', 30);

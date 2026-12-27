@@ -61,6 +61,8 @@ export function roof(x, z) {
   for (const { f, w, deep, peak, eave } of HANGARS) { const a = x - f.x, b = z - f.z; if (Math.abs(a) + Math.abs(b) > 1.5 * (w + deep)) continue; const u = Math.abs(a * f.c - b * f.s), v = a * f.s + b * f.c; if (u <= w + .2 && v <= .3 && v >= -deep - .3) return peak - (peak - eave) * Math.min(1, u / w); }
   return 0;
 }
+/** Just inside the door of each open hangar: [x, z, the way out]. */
+export const doorways = () => HANGARS.filter(h => h.open && h.deep > 5).map(h => [...out(h.f, 0, -2.1), h.f.a + Math.PI]);
 /** On the ridge of a hangar, looking along it. */
 export function randomRoof(last) {
   const far = HANGARS.filter(h => !h.long && h.w > 4 && h.f.z > -170 && h.f.z < -40 && Math.abs(h.f.x) < 330 && Math.hypot(h.f.x - last[0], h.f.z - last[1]) > 60), { f, deep } = far[Math.floor(Math.random() * far.length)], [x, z] = out(f, 0, -deep / 2); return { x, z, heading: f.a + Math.PI };

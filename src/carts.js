@@ -61,10 +61,10 @@ function person(m, x, santa, driving, l = m, r = m) {
   if (!driving) r.add(canGeometry(0, false), '#c3cad2', x + .3, y + 1.02, z - .12);
 }
 /** An arm held out toward -z from the shoulder, with one finger up. */
-function rudeArm(santa) {
-  const m = new Merge(), coat = COAT(santa); limb(m, [0, 0, 0], [.03, -.1, -.23], .058, coat); limb(m, [.03, -.1, -.23], [0, .13, -.38], .05, coat);
-  m.add(soft(.095, .09, .06, .022), SKIN, 0, .215, -.395); for (const x of [-.034, .012, .035]) limb(m, [x, .25, -.41], [x, .225, -.43], .014, SKIN); // the ones that stay down
-  limb(m, [-.05, .2, -.385], [-.02, .225, -.43], .014, SKIN); limb(m, [-.011, .25, -.395], [-.011, .375, -.39], .0155, SKIN); return m.done();
+export function rudeArm(coat, skin = SKIN) {
+  const m = new Merge(); limb(m, [0, 0, 0], [.03, -.1, -.23], .058, coat); limb(m, [.03, -.1, -.23], [0, .13, -.38], .05, coat);
+  m.add(soft(.095, .09, .06, .022), skin, 0, .215, -.395); for (const x of [-.034, .012, .035]) limb(m, [x, .25, -.41], [x, .225, -.43], .014, skin); // the ones that stay down
+  limb(m, [-.05, .2, -.385], [-.02, .225, -.43], .014, skin); limb(m, [-.011, .25, -.395], [-.011, .375, -.39], .0155, skin); return m.done();
 }
 /** Theirs comes with the two outside arms apart: { left, right }, each { calm, rude, at (the shoulder) }. */
 function cartGeometry(i, color, yours = false, arms = null) {
@@ -74,7 +74,7 @@ function cartGeometry(i, color, yours = false, arms = null) {
   for (const s of [-1, 1]) { limb(m, [s * .53, .72, -.74], [s * .5, 1.86, -.52], .016, '#d5d8da'); limb(m, [s * .53, .74, .72], [s * .5, 1.86, .66], .016, '#d5d8da'); }
   m.add(soft(1.24, .06, 1.62, .025), i % 2 ? '#e9e5da' : color, 0, 1.9, .06); if (!yours) m.add(new THREE.TorusGeometry(.17, .014, 8, 24), '#141416', -.27, 1.08, -.3, -.9); limb(m, [-.27, 1.06, -.32], [-.27, .8, -.6], .016, '#222');
   if (!yours) { const l = new Merge(), r = new Merge(), two = i % 2 === 0, last = two ? !santa : santa; person(m, -.27, santa, true, l, two ? m : r); if (two) person(m, .28, !santa, false, m, r);
-    for (const [name, a, s, x, suit] of [['left', l, -1, -.27, santa], ['right', r, 1, two ? .28 : -.27, last]]) arms[name] = { calm: a.done(), rude: rudeArm(suit), at: [x + s * .19 * (suit ? 1.25 : 1), 1.28, .22] }; }
+    for (const [name, a, s, x, suit] of [['left', l, -1, -.27, santa], ['right', r, 1, two ? .28 : -.27, last]]) arms[name] = { calm: a.done(), rude: rudeArm(COAT(suit)), at: [x + s * .19 * (suit ? 1.25 : 1), 1.28, .22] }; }
   if (i % 3 === 0) for (const s of [-1, 1]) { limb(m, [s * .3, 1.92, -.5], [s * .42, 2.3, -.45], .02, '#6b4526'); limb(m, [s * .36, 2.1, -.48], [s * .54, 2.2, -.5], .016, '#6b4526'); limb(m, [s * .42, 2.28, -.45], [s * .34, 2.44, -.5], .015, '#6b4526'); } // antlers
   if (i % 3 === 0) m.add(ball, '#e01818', 0, .62, -1.2, 0, 0, 0, .085);
   for (let k = 0; k < 7; k++) m.add(canGeometry(k % 3, false), '#bfc7cf', -.4 + .13 * k, .79 + .03 * (k % 2), .92, Math.PI / 2, 0, k); // empties in the back
