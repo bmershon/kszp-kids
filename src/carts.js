@@ -95,11 +95,21 @@ export function ownCart(envMap, canMaterial) {
   part(new THREE.LatheGeometry([[0, 0], [.036, 0], [.0385, .004], [.041, .058], [.0375, .058], [.035, .006], [0, .006]].map(p => new THREE.Vector2(...p)), 40), dark, 0, 0, 0);
   part(new THREE.TorusGeometry(.0395, .003, 8, 40).rotateX(Math.PI / 2), chrome, 0, .058, 0); part(new THREE.BoxGeometry(.036, .03, .12), dark, 0, .03, -.095);
   const beer = part(canGeometry(0), canMaterial, 0, .0672, 0); beer.rotation.y = -.35;
-  return { group, wheel, wheels, holder, beer };
+  return { group, wheel, wheels, holder, beer, paint(color) { m.geometry.dispose(); m.geometry = cartGeometry(3, color, true); } };
+}
+/** Somebody else's: their color, and them in it. */
+export function playerCart(envMap, color) {
+  const arms = {}, seats = {}, group = new THREE.Group(), body = new THREE.Group(), paint = physical({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 }), dark = new THREE.MeshStandardMaterial({ color: '#15161a', roughness: .6 }), tire = new THREE.CylinderGeometry(.22, .22, .17, 20).rotateZ(Math.PI / 2), shapes = [cartGeometry(1, color, false, arms, seats), seats.people, tire];
+  const mesh = g => { const m = new THREE.Mesh(g, paint); m.castShadow = m.receiveShadow = true; body.add(m); return m; }; mesh(shapes[0]); mesh(shapes[1]); group.add(body);
+  const hands = [arms.left, arms.right].map(({ calm, rude, at }) => { const c = mesh(calm), r = mesh(rude); r.position.set(...at); r.rotation.order = 'YXZ'; r.visible = false; shapes.push(calm, rude); return { calm: c, rude: r }; });
+  const wheels = [[-.5, -.8], [.5, -.8], [-.5, .74], [.5, .74]].map(([x, z]) => { const w = new THREE.Mesh(tire, dark); w.position.set(x, .22, z); w.rotation.order = 'YXZ'; w.castShadow = true; group.add(w); return w; });
+  return { group, dispose() { for (const g of shapes) g.dispose(); paint.dispose(); dark.dispose(); },
+    /** bird: their finger is up, and toward is the way to you from where they sit, 0 ahead, positive to the left. */
+    pose(speed, turn, bird, toward, dt) { wheels.forEach((w, i) => { w.rotation.x -= speed / .22 * dt; if (i < 2) w.rotation.y += (Math.max(-.5, Math.min(.5, 6 * turn)) - w.rotation.y) * Math.min(1, 8 * dt); }); hands.forEach(({ calm, rude }, i) => { const on = bird && i === (toward > 0 ? 0 : 1); rude.visible = on; calm.visible = !on; rude.rotation.y = toward; }); } };
 }
 
 export function makeCarts(scene, envMap, avoid, x, z) {
-  const COLORS = ['#c21d1f', '#e8e2d0', '#1d6b3a', '#24478f', '#d99a1c', '#7a1f4a', '#2f8f8a', '#c9c9c4'].slice(0, LITE ? 5 : 8), LIGHTS = ['#ff2a18', '#22ff48', '#2a62ff', '#ffae20', '#ff36c0'];
+  const COLORS = ['#f2f1ec', '#ecebe6', '#f6f5f1', '#e9e9e6', '#f0eee8', '#f4f4f2', '#e6e6e2', '#efefec'].slice(0, LITE ? 5 : 8) /* white is nobody; a color is a person */, LIGHTS = ['#ff2a18', '#22ff48', '#2a62ff', '#ffae20', '#ff36c0'];
   const { route, nodes, at: place } = makeRoutes(avoid), pick = a => a[Math.floor(Math.random() * a.length)];
   const paint = physical({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 }), rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
   const wheel = new Merge().add(new THREE.CylinderGeometry(.22, .22, .17, 20), '#1a1918', 0, 0, 0, 0, 0, Math.PI / 2).add(new THREE.CylinderGeometry(.12, .12, .18, 6), '#c8cbcd', 0, 0, 0, 0, 0, Math.PI / 2).done();
@@ -136,19 +146,27 @@ export function makeCarts(scene, envMap, avoid, x, z) {
     const news = { hit: null, force: 0, wreck: false, fire: false, drag: false, dodged: 0, rude: false }; let planned = false;
     wrecks.update(list, dt);
     for (const k of list) {
+      if (k.off) continue;
       if (k.crash) { const { over, drag } = wrecks.step(k, dt, you); news.drag ||= drag; if (over) { k.path = null; k.end = [k.x, k.z]; k.speed = 0; k.side = 0; k.dazed = 3; k.passed = true; } continue; }
-      k.dazed -= dt; if (!k.path || k.s >= k.path.length - 1.01) { if (planned) continue; planned = true; plan(k, you.x, you.z); if (!k.path || k.s) continue; }
-      let want = k.limit[Math.floor(k.s)]; const fx = -Math.sin(k.heading), fz = -Math.cos(k.heading);
-      for (const o of list) if (o !== k) { const a = o.x - k.x, b = o.z - k.z, d = Math.hypot(a, b); if (o.crash) { if (d < 7.5 && (a * fx + b * fz) / d > .5) want = 0; } else if (d < 5 && (a * fx + b * fz) / d > .6) { if (-Math.sin(o.heading) * fx - Math.cos(o.heading) * fz > .3) want = Math.min(want, Math.max(2, o.speed - 1)); else if (o.seed < k.seed) want = Math.min(want, 3); } }
+      k.dazed -= dt; let turn = 0, step = 0; if (puppets && !k.at) continue;
+      if (!puppets && (!k.path || k.s >= k.path.length - 1.01)) { if (planned) continue; planned = true; plan(k, you.x, you.z); if (!k.path || k.s) continue; }
+      const fx = -Math.sin(k.heading), fz = -Math.cos(k.heading);
       const a = you.x - k.x, b = you.z - k.z, d = Math.hypot(a, b), ahead = a * fx + b * fz, right = a * -fz + b * fx;
       const mine = k === you.aboard;
+      if (puppets) { // the host is driving; this one follows where it was last heard of
+        const p = k.at; p.age += dt; const go = p.speed * Math.min(.35, p.age), near = Math.min(1, (k.dazed > 0 ? 2 : 10) * dt), to = Math.atan2(Math.sin(p.heading - k.heading), Math.cos(p.heading - k.heading)); k.x += (p.x - Math.sin(p.heading) * go - k.x) * near; k.z += (p.z - Math.cos(p.heading) * go - k.z) * near; k.heading += step = to * near; turn = 4 * to; k.speed = p.speed; k.path ??= [];
+      } else {
+      let want = k.limit[Math.floor(k.s)];
+      for (const o of list) if (o !== k && !o.off) { const a = o.x - k.x, b = o.z - k.z, d = Math.hypot(a, b); if (o.crash) { if (d < 7.5 && (a * fx + b * fz) / d > .5) want = 0; } else if (d < 5 && (a * fx + b * fz) / d > .6) { if (-Math.sin(o.heading) * fx - Math.cos(o.heading) * fz > .3) want = Math.min(want, Math.max(2, o.speed - 1)); else if (o.seed < k.seed) want = Math.min(want, 3); } }
       if (you.safe && !mine && ahead > 0 && ahead < 9 && Math.abs(right) < 2) want = Math.min(want, 4);
+      let past = 0; if (you.truck) { const a = you.truck.x - k.x, b = you.truck.z - k.z, on = a * fx + b * fz, off = a * -fz + b * fx; if (on > -4 && on < 16 && Math.abs(off) < 3.6) { past = off > 0 ? -2.6 : 2.6; want = Math.min(want, on < 0 ? 9 : 3.6); } } // squeeze by the pickup
       k.speed += Math.max(-9 * dt, Math.min(4 * dt, want - k.speed)); k.s = Math.min(k.path.length - 1, k.s + k.speed * dt);
       const i = Math.min(k.path.length - 2, Math.floor(k.s)), f = k.s - i, p = k.path[i], q = k.path[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / l, nz = (q[0] - p[0]) / l;
-      let side = .55 + .4 * Math.sin(t * .9 + k.seed); if (you.safe && !mine && ahead > -1 && ahead < 11 && Math.abs(right) < 2.4) side += right > 0 ? -2.1 : 2.1; // keep right, more or less
+      let side = .55 + .4 * Math.sin(t * .9 + k.seed); if (you.safe && !mine && ahead > -1 && ahead < 11 && Math.abs(right) < 2.4) side += right > 0 ? -2.1 : 2.1; side += past; // keep right, more or less
       const cx = p[0] + (q[0] - p[0]) * f, cz = p[1] + (q[1] - p[1]) * f; k.side += (side - k.side) * Math.min(1, 2.5 * dt); while (Math.abs(k.side) > .1 && blocked(cx + nx * k.side, cz + nz * k.side, .85)) k.side *= .8;
       const ex = cx + nx * k.side - k.x, ez = cz + nz * k.side - k.z, near = k.fresh ? 1 : Math.min(1, (k.dazed > 0 ? 1.5 : 9) * dt); k.x += ex * near; k.z += ez * near; k.fresh = false; // eased, so changing routes never jumps
-      const e = k.path[Math.min(k.path.length - 1, i + 4)], to = Math.atan2(k.x - e[0] - nx * k.side, k.z - e[1] - nz * k.side), turn = Math.atan2(Math.sin(to - k.heading), Math.cos(to - k.heading)), step = turn * Math.min(1, 5 * dt); k.heading += step;
+      const e = k.path[Math.min(k.path.length - 1, i + 4)], to = Math.atan2(k.x - e[0] - nx * k.side, k.z - e[1] - nz * k.side); turn = Math.atan2(Math.sin(to - k.heading), Math.cos(to - k.heading)); step = turn * Math.min(1, 5 * dt); k.heading += step;
+      }
       k.lean += (Math.max(-.13, Math.min(.13, -step / dt * k.speed * .014)) - k.lean) * Math.min(1, 6 * dt);
       k.group.position.set(k.x, you.trip ? you.trip * (1.2 + Math.sin(t * 1.1 + k.seed)) : 0, k.z); k.group.rotation.y = k.heading; k.body.rotation.z = k.lean + .008 * Math.sin(t * 23 + k.seed) + .3 * (you.trip || 0) * Math.sin(t * .9 + k.seed); k.body.position.y = .008 * Math.sin(t * 31 + k.seed);
       k.wheels.forEach((w, n) => { w.rotation.x -= k.speed / .22 * dt; if (n < 2) w.rotation.y = Math.max(-.5, Math.min(.5, turn)); });
@@ -160,10 +178,24 @@ export function makeCarts(scene, envMap, avoid, x, z) {
       if (d < 26) plow(k.x, k.z, fx, fz, k.speed, d);
       const push = !mine && Math.abs(ahead) < (you.cart ? 1.9 : 1.35) && Math.abs(right) < (you.cart ? 1.05 : .85);
       if (push && !you.safe) { news.hit = k; k.passed = true; const vx = fx * k.speed, vz = fz * k.speed, px = you.vx - vx, pz = you.vz - vz; news.force = Math.hypot(px, pz);
-        if (you.cart && news.force > 3.5 && k.dazed <= 0) { news.wreck = true; news.fire = news.force > HARD; wrecks.begin(k, [px, pz], news.force, [vx, vz]); continue; } k.speed *= .5; }
+        if (you.cart && news.force > 3.5 && k.dazed <= 0) { news.wreck = true; news.fire = news.force > HARD; wrecks.begin(k, [px, pz], news.force, [vx, vz]); api.tell?.({ k: 'crash', i: list.indexOf(k), push: [px, pz], force: news.force, from: [vx, vz], at: [k.x, k.z, k.heading] }); continue; } k.speed *= .5; }
       if (d < k.near) k.near = d; else if (d > 5) { if (k.near < 2.6 && !k.passed && !you.safe) news.dodged++; k.near = 9; k.passed = false; }
     }
     return news;
   }
-  return { list, update, splash: wrecks.splash, routes: { route, nodes, at: place } };
+  let puppets = false; const ok = v => Number.isFinite(v) && Math.abs(v) < 2000;
+  const api = { list, update, splash: wrecks.splash, routes: { route, nodes, at: place }, tell: null, // tell: hears about every crash, so other people can have it too
+    /** Something bigger than a cart hit it. */
+    shove(k, push, force, from) { wrecks.begin(k, push, force, from); api.tell?.({ k: 'crash', i: list.indexOf(k), push, force, from, at: [k.x, k.z, k.heading] }); },
+    /** Everybody has the same number of carts. */
+    trim(n) { list.forEach((k, i) => { k.off = i >= n; k.group.visible = !k.off; }); },
+    states: () => list.filter(k => !k.off).map(k => [Math.round(k.x * 100) / 100, Math.round(k.z * 100) / 100, Math.round(k.heading * 100) / 100, Math.round(k.speed * 10) / 10, k.crash ? 1 : 0]),
+    /** Go where the host says, or with null, drive yourselves again. */
+    follow(all) {
+      puppets = !!all; if (!all) { for (const k of list) { k.off = false; k.group.visible = true; k.at = null; k.path = null; k.end = [k.x, k.z]; } return; }
+      all.slice(0, list.length).forEach((s, i) => { const k = list[i]; if (!Array.isArray(s) || !s.slice(0, 4).every(ok)) return; if (s[4] && !k.crash) return; const first = !k.at; k.at = { x: s[0], z: s[1], heading: s[2], speed: s[3], age: 0 }; if (!k.crash && (first || Math.hypot(k.x - s[0], k.z - s[1]) > 25)) { k.x = s[0]; k.z = s[1]; k.heading = s[2]; } });
+    },
+    /** Somebody else hit one. */
+    play(e) { const k = list[e.i], two = v => Array.isArray(v) && v.slice(0, 2).every(ok); if (!k || k.off || k.crash || !two(e.push) || !two(e.from) || !two(e.at) || !ok(e.at[2]) || !ok(e.force)) return; [k.x, k.z, k.heading] = e.at; k.group.position.set(k.x, 0, k.z); k.group.rotation.set(0, k.heading, 0); wrecks.begin(k, e.push, Math.min(40, Math.abs(e.force)), e.from); } };
+  return api;
 }

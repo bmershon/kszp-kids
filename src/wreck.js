@@ -19,6 +19,7 @@ export function simulate(points, rods, rounds, slide, high = false) {
     for (const [a, b, l, least] of rods) { const A = points[a], B = points[b], x = B.p.x - A.p.x, y = B.p.y - A.p.y, z = B.p.z - A.p.z, d = Math.hypot(x, y, z) || 1e-6; if (least && d >= l) continue; const k = (d - l) / d / (A.w + B.w); A.p.x += x * k * A.w; A.p.y += y * k * A.w; A.p.z += z * k * A.w; B.p.x -= x * k * B.w; B.p.y -= y * k * B.w; B.p.z -= z * k * B.w; }
     for (const o of points) { const y = o.r + (o.floor || 0); if (o.p.y < y) { o.p.y = y; o.low = true; } }
   }
+  if (high) for (const { p, q } of points) q.y = Math.max(q.y, p.y - 4.2 * H); // being lifted onto a roof must not throw them
   for (const o of points) if (o.low) { o.low = false; const { p, q } = o, vy = p.y - q.y; if (vy < 0) q.y = p.y + (vy < -.012 ? .28 * vy : 0); q.x += (p.x - q.x) * slide; q.z += (p.z - q.z) * slide; } // a bounce, and scraping to a stop
 }
 
@@ -67,21 +68,30 @@ function fit(group, points) {
   group.position.addScaledVector(Y.set(0, 1, 0).applyQuaternion(group.quaternion), -.96).addScaledVector(Z.set(0, 0, 1).applyQuaternion(group.quaternion), .025);
 }
 
+/** An open hand, fingers spread along +y. side: -1 left, 1 right. */
+function openHand(material, side) {
+  const g = new THREE.Group(), bone = (x, y, z, r, l, turn, bend = 0) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10).translate(0, l / 2, 0), material); m.position.set(x, y, z); m.rotation.set(bend, 0, turn); m.castShadow = true; g.add(m); return m; };
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), material); palm.scale.set(.046, .056, .02); palm.position.y = .05; g.add(palm); bone(0, -.03, 0, .027, .05, 0);
+  [[-.031, .05, .26], [-.011, .058, .08], [.011, .056, -.08], [.031, .044, -.27]].forEach(([x, l, turn]) => { const f = bone(-side * x, .088, 0, .0105, l * .62, side * -turn, -.12), tip = new THREE.Mesh(new THREE.CapsuleGeometry(.0095, l * .5, 4, 10).translate(0, l * .25, 0), material); tip.position.y = l * .62; tip.rotation.x = -.35; f.add(tip); });
+  bone(-side * .036, .03, -.004, .013, .05, side * .85, -.25); return g;
+}
 /** You, going off a roof: your cart on its own, and you on your own, with the camera in your head. */
 export function makeFall(scene, material) {
-  const points = BOX.map(([, y]) => ({ p: V(), q: V(), r: .03, w: y ? 1.5 : .55 })); let doll = null, left = 0, still = null;
+  const points = BOX.map(([, y]) => ({ p: V(), q: V(), r: .03, w: y ? 1.5 : .55 })); let doll = null, left = 0, still = null, hands = null;
+  const reach = (t, k) => [[EL, WL, -1], [ER, WR, 1]].forEach(([e, w, side]) => { // grabbing at the air, where you can see it
+    for (const [i, x, y, z] of [[w, .2 + .1 * Math.sin(t * 13 + side), -.13 + .13 * Math.sin(t * 17 + 2 * side), -.44], [e, .3, -.3, -.22]]) { const o = doll.points[i]; a.set(side * x, y, z).applyQuaternion(doll.head.quaternion).add(doll.points[HEAD].p).sub(o.p).multiplyScalar(k); o.p.add(a); o.q.add(a); } });
   return { on: false, t: 0, hit: 0,
     /** group: your cart. Going this fast, over the nose. */
     begin(group, heading, speed) {
-      doll ??= makeDoll(scene, material, { coat: '#8f1d20', legs: '#2d57a4' }, SEAT); doll.head.visible = doll.torso.visible = false; Object.assign(this, { on: true, t: 0, hit: 0 }); left = 0; group.updateMatrixWorld(true);
+      doll ??= makeDoll(scene, material, { coat: '#8f1d20', legs: '#2d57a4' }, SEAT); hands ??= [-1, 1].map(side => { const h = openHand(new THREE.MeshStandardMaterial({ color: '#c98d6c', roughness: .6 }), side); doll.group.add(h); return h; }); doll.head.visible = doll.torso.visible = false; Object.assign(this, { on: true, t: 0, hit: 0 }); left = 0; group.updateMatrixWorld(true);
       const fx = -Math.sin(heading), fz = -Math.cos(heading), v = Math.max(3.5, speed), side = rand(-.7, .7); still = group.quaternion.clone();
       BOX.forEach(([x, y, z], i) => { const o = points[i]; o.p.set(x, y, z).applyMatrix4(group.matrixWorld); o.floor = 0; a.copy(o.p).sub(group.position); a.y -= .8; b.set(fz * 1.9 + fx * side, side * .5, -fx * 1.9 + fz * side).cross(a); o.q.set(o.p.x - (fx * v + b.x) * H, o.p.y - (.4 + b.y) * H, o.p.z - (fz * v + b.z) * H); });
-      doll.launch((x, y, z, out) => out.set(x - .27, .78 + y, .22 + z).applyMatrix4(group.matrixWorld), fx * (v + 2.4), 2, fz * (v + 2.4), [fz * 2.3, side, -fx * 2.3]);
+      doll.launch((x, y, z, out) => out.set(x - .27, .78 + y, .22 + z).applyMatrix4(group.matrixWorld), fx * (v + 2.4), 2, fz * (v + 2.4), [fz * 2.3, side, -fx * 2.3]); doll.draw();
     },
     /** Moves it on. True the moment your face meets the ground. */
     step(group, dt) {
-      this.t += dt; left = Math.min(.1, left + dt); while (left >= H) { left -= H; simulate(points, CART_RODS, 8, .09, true); doll.step(true); } fit(group, points); doll.draw();
-      if (this.hit) { this.hit += dt; return false; } if (doll.points[HEAD].p.y < .45 || this.t > 5) { this.hit = 1e-6; return true; } return false;
+      this.t += dt; left = Math.min(.1, left + dt); while (left >= H) { left -= H; simulate(points, CART_RODS, 8, .09, true); reach(this.t, this.hit ? .03 : .16); doll.step(true); } fit(group, points); doll.draw(); hands.forEach((h, i) => { const w = doll.points[i ? WR : WL].p; dir.copy(w).sub(doll.points[i ? ER : EL].p); pose(h, w, right, dir); });
+      if (this.hit) { this.hit += dt; return false; } const { p } = doll.points[HEAD], top = this.t > 1.2 ? roof(p.x, p.z) : 0; if (p.y < .45 || (top && p.y > top - .3 && p.y < top + .45) /* somebody else's roof */ || this.t > 5) { this.hit = 1e-6; return true; } return false;
     },
     eye(camera, gentle) { // gentle: no tumbling, for people who asked for less motion
       const k = this.hit ? Math.exp(-7 * this.hit) * Math.sin(48 * this.hit) : 0; camera.quaternion.copy(gentle ? still : doll.head.quaternion); if (!gentle) camera.rotateZ(.3 * k).rotateX(.22 * k);

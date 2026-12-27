@@ -26,7 +26,7 @@ export function makeRc(scene, envMap, pilots) {
   /** you: { x, z }. They fly over the runway, and drift along it to buzz whoever is near. */
   function update(you, dt) {
     if (dt <= 0) return;
-    for (const p of list) {
+    for (const p of list) { if (p.idle) continue;
       const home = p.pilot, gx = you.x - home.x, gz = you.z - home.z, g = Math.hypot(gx, gz); p.group.visible = g < 320; if (!p.group.visible) continue;
       const near = g < 60 ? Math.min(1, 24 / (Math.abs(gx) || 1)) : 0, wx = home.x + gx * near - p.x, w = Math.abs(wx), go = Math.min(w, 2.5 * dt); if (w > .01) { p.x += wx / w * go; }
       p.lost += ((home.leap >= 0 || home.fall ? 1 : 0) - p.lost) * Math.min(1, 3 * dt); // nobody has the sticks
@@ -47,5 +47,5 @@ export function makeRc(scene, envMap, pilots) {
       up.applyAxisAngle(f, p.roll + (p.trick === 'roll' ? p.done : 0)); back.copy(f).negate(); side.crossVectors(up, back); p.group.quaternion.slerp(turn.setFromRotationMatrix(basis.makeBasis(side, up, back)), Math.min(1, 14 * dt)); // eased, so a loop never starts with a jerk
     }
   }
-  return { list, update };
+  return { list, update, adopt(all) { list.forEach((p, i) => { p.group.visible = !!all[i]; if (all[i]) { p.pilot = all[i]; p.pilot.watch = p.group.position; p.x = p.pilot.x; } p.idle = !all[i]; }); } };
 }

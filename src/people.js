@@ -35,6 +35,7 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
   const cloth = physical({ envMap, envMapIntensity: .6, vertexColors: true, roughness: .8 }), list = [], pick = a => a[Math.floor(Math.random() * a.length)];
   const KINDS = [{ coat: '#b3161a', legs: '#a31418', santa: true }, { coat: '#5a3a22' }, { coat: '#1f5a38', legs: '#2c2f36' }, { coat: '#24478f', legs: '#6b5a40', skin: '#8a5a3c' }];
   const add = (kind, x, z, turn, more) => { const it = stand(cloth, kind); scene.add(it.group); list.push({ ...it, x, z, turn, face: 0, wait: 0, wind: -1, leap: -1, ux: 0, uz: 0, seed: list.length * 1.7, kind, bird: null, rude: 0, mood: '', calm: 0, fall: null, ...more }); };
+  let tell = null; const say = (k, p, more) => tell?.({ k, i: list.indexOf(p), ...more }), r2 = v => Math.round(v * 100) / 100;
   const flip = (p, long) => { if (!p.bird) { p.bird = new THREE.Mesh(once('bird' + p.kind.coat, () => rudeArm(p.kind.coat, p.kind.skin)), cloth); p.bird.position.set(...SHOULDER); p.group.add(p.bird); } p.rude = long; };
   const spare = new Map(); // loose bodies, shared by people in the same clothes
   for (const [x, z, a] of doors) { // and more of them just inside the open hangars, facing each other until you come by
@@ -54,13 +55,14 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
   const put = p => (x, y, z, out) => { const c = Math.cos(p.face), s = Math.sin(p.face); out.set(p.x + x * c + z * s, y, p.z - x * s + z * c); };
   function knock(p, you, fast) { // over they go
     const key = p.kind.coat, free = spare.get(key) ?? [], doll = free.pop() ?? makeDoll(scene, cloth, p.kind, FEET); spare.set(key, free); const v = .8 + .25 * Math.random();
+    if (you.eye) say('knock', p, { v: [r2(you.vx), r2(you.vz)], fast: r2(fast), at: [r2(p.x), r2(p.z), r2(p.face)] });
     p.face ||= p.turn; doll.launch(put(p), you.vx * v + Math.random() - .5, 1.8 + .28 * fast, you.vz * v + Math.random() - .5, [you.vz * .5, 4 * Math.random() - 2, -you.vx * .5]); p.fall = { doll, key, t: 0, still: 0, rise: -1, left: 0 }; p.leap = p.wind = -1; p.rude = 0; p.mood = ''; p.group.visible = false;
   }
   function tumble(p, dt) {
     const f = p.fall, d = f.doll; f.t += dt; p.group.visible = false;
     if (f.rise < 0) {
       f.left = Math.min(.1, f.left + dt); while (f.left >= 1 / 120) { f.left -= 1 / 120; d.step(); } d.draw(); f.still = d.fast < .6 ? f.still + dt : 0;
-      if (f.still > 1.5 || f.t > 7) { const o = d.points[3].p; let x = o.x, z = o.z; for (let i = 0; i < 200 && blocked(x, z, .5); i++) { const a = i * 2.4, r = .03 * i; x = o.x + r * Math.cos(a); z = o.z + r * Math.sin(a); } p.x = x; p.z = z; d.aim(put(p)); f.rise = 0; }
+      if (f.away && !f.to ? f.t > 11 : f.still > 1.5 || f.t > 7) { const o = d.points[3].p; let x = o.x, z = o.z; for (let i = 0; i < 200 && blocked(x, z, .5); i++) { const a = i * 2.4, r = .03 * i; x = o.x + r * Math.cos(a); z = o.z + r * Math.sin(a); } if (f.to) { [x, z] = f.to; } else say('up', p, { at: [r2(x), r2(z), r2(p.face)] }); p.x = x; p.z = z; d.aim(put(p)); f.rise = 0; }
     } else if ((f.rise += dt / .9) < 1) d.rise(f.rise, .15);
     else { d.group.visible = false; spare.get(f.key).push(d); p.fall = null; p.calm = 2; p.set = false; if (Math.random() < .6) flip(p, 2.8); }
   }
@@ -75,8 +77,8 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
       if (you.ready && fast > 2 && Math.abs(ahead) < you.long + .25 && Math.abs(off) < you.wide + .2) { knock(p, you, fast); news.hit = p; continue; }
       if (p.calm <= 0 && p.leap < 0 && you.ready && fast > 2.5 && ahead > 0 && ahead < 3 + 1.25 * fast && Math.abs(off) < 1.5) { // you are driving right at them, and everybody takes it differently
         const s = off < 0 ? -1 : 1, side = [s, -s].find(k => [1, 2.2, 3.4].every(r => !blocked(p.x - hz * k * r, p.z + hx * k * r, .35))) ?? 0;
-        if (!p.mood) { p.mood = pick(MOODS); p.wind = -1; if (p.mood === 'dive' && !side) p.mood = 'scared'; if (p.mood === 'rude') flip(p, 3); if (p.mood !== 'dive') news.mood = p.mood; } p.scare = 1.2; p.ux = -hz * side; p.uz = hx * side;
-        if (p.mood === 'dive' && ahead < 2 + .8 * fast) { p.leap = 0; p.far = Math.max(1.6, 2.1 - side * off); p.rude = 0; if (p.bird) { p.bird.visible = false; p.arm.visible = true; } news.leapt = p.rc ? 'rc' : true; }
+        if (!p.mood) { p.mood = pick(MOODS); p.wind = -1; if (p.mood === 'dive' && !side) p.mood = 'scared'; if (p.mood === 'rude') flip(p, 3); if (p.mood !== 'dive') { news.mood = p.mood; say('mood', p, { m: p.mood, u: [r2(-hz * side), r2(hx * side)] }); } } p.scare = 1.2; p.ux = -hz * side; p.uz = hx * side;
+        if (p.mood === 'dive' && ahead < 2 + .8 * fast) { p.leap = 0; p.far = Math.max(1.6, 2.1 - side * off); p.rude = 0; if (p.bird) { p.bird.visible = false; p.arm.visible = true; } news.leapt = p.rc ? 'rc' : true; say('dive', p, { u: [r2(p.ux), r2(p.uz)], far: r2(p.far), at: [r2(p.x), r2(p.z), r2(p.face)] }); }
       }
       if (p.mood && p.leap < 0) { // a little out of the way, if that
         p.scare -= dt; if (p.scare <= 0) { p.mood = ''; p.calm = .5; } const v = { scared: .75, step: 1.5 }[p.mood] ?? 0, x = p.x + p.ux * v * dt, z = p.z + p.uz * v * dt; if (v && !blocked(x, z, .35)) { p.x = x; p.z = z; }
@@ -113,5 +115,20 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
     }
     return news;
   }
-  return { list, update, cloth };
+  const ok = v => Number.isFinite(v) && Math.abs(v) < 2000, three = v => Array.isArray(v) && v.length > 1 && v.every(ok);
+  return { list, update, cloth, set tell(f) { tell = f; },
+    /** Who is standing where, and the same again on somebody else's phone. */
+    cast: () => list.map(p => [r2(p.x), r2(p.z), r2(p.turn), KINDS.findIndex(k => k.coat === p.kind.coat), p.rc ? 2 : p.indoors ? 1 : 0]),
+    recast(all) {
+      for (const p of list) { scene.remove(p.group); if (p.fall) { p.fall.doll.group.visible = false; spare.get(p.fall.key).push(p.fall.doll); } } list.length = 0;
+      for (const s of all) if (Array.isArray(s) && s.length === 5 && s.every(ok)) { const kind = KINDS[s[3]] ?? KINDS[0]; add(s[4] === 2 ? { ...kind, beer: false, rc: true } : kind, s[0], s[1], s[2], s[4] === 2 ? { rc: true, watch: null } : s[4] === 1 ? { indoors: true, told: false } : {}); }
+    },
+    /** Something somebody else did to one of them. */
+    play(e) {
+      const p = list[e.i]; if (!p) return; const put = () => { if (three(e.at)) [p.x, p.z] = e.at; };
+      if (e.k === 'knock' && three(e.v) && ok(e.fast)) { if (p.fall) return; put(); knock(p, { vx: e.v[0], vz: e.v[1] }, Math.min(20, Math.abs(e.fast))); p.fall.away = true; }
+      else if (e.k === 'up' && three(e.at)) { if (p.fall) { p.fall.to = e.at.slice(0, 2); if (p.fall.rise < 0) p.fall.t = 8; } else put(); }
+      else if (e.k === 'dive' && three(e.u) && !p.fall) { put(); p.leap = 0; p.mood = 'dive'; p.scare = 1; p.ux = e.u[0]; p.uz = e.u[1]; p.far = Math.min(3, Math.abs(ok(e.far) ? e.far : 2)); p.wind = -1; }
+      else if (e.k === 'mood' && ['scared', 'rude', 'step'].includes(e.m) && three(e.u) && !p.fall) { p.mood = e.m; p.scare = 1.5; p.ux = e.u[0]; p.uz = e.u[1]; if (e.m === 'rude') flip(p, 3); }
+    } };
 }
