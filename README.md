@@ -25,8 +25,8 @@ Open the link and use "Add to Home Screen" to get the smashed can.
 
 - **Blackouts** leave you somewhere worse each time: on a hangar roof, in the riverbed, on the back of someone else's cart, or in a Santa suit. Then you get a police report to send to your friends.
 - **Flip the bird** and the Pitts breaks off its routine to buzz you. Hang on.
-- **People by the hangars** lob beers at you. Press F or tap to catch one, or wear it.
-- **Everyone has a tube of wrapping paper.** Yours is a lance. Tip them over before they tip you.
+- **People by the hangars** lob beers at you. Press F or tap while it is in the air to catch it, or wear it. Drive straight at them and they dive out of the way.
+- **Other golf carts** flip you off if you pass too close.
 - **Santa** flies the pattern the wrong way, drops presents full of beer cans, and lands on Runway 22 without looking.
 - **Airport management** comes after you if you misbehave. Get caught and you walk the yellow line.
 - **The radio** has opinions. Yours get harder to follow as you drink.

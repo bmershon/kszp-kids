@@ -163,7 +163,7 @@ let sips = 0, level = 0, tipsy = 0, finger = -9, out = -1, elsewhere = false, bl
 let treat = 'sip'; // what is on its way to your mouth: a sip, or in the cart a zin
 const take = what => { if (sipping < 0 && !down && !tip.over && !ride.walk && last - finger > 2.1) { treat = what; sipping = 0; } };
 const drink = () => take('sip'), zin = () => { if (ride.cart) take('zin'); }, usual = () => ride.cart ? zin() : drink();
-addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: usual, KeyQ: drink,  KeyT: toggle, KeyM: mute, KeyF: grab, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (report.open) report.close(); else if (!e.repeat) act(); } if (e.code === 'Escape') report.close(); });
+addEventListener('keydown', e => { const act = { KeyC: swap, KeyE: usual, KeyQ: drink,  KeyT: toggle, KeyM: mute, KeyF: grab, Enter: flipOff, NumpadEnter: flipOff, Space: blackOut }[e.code]; if (act) { e.preventDefault(); if (report.open) report.close(); else if (!e.repeat || act === grab) act(); } if (e.code === 'Escape') report.close(); });
 for (const [id, act] of [['sip', drink], ['zin', zin], ['finger', flipOff], ['out', blackOut], ['drunk', toggle], ['swap', swap], ['mute', mute]]) { // at once, since a second finger never gets a click while the first is on the gas; click is for keyboards
   const b = document.getElementById(id); b.addEventListener('pointerdown', act); b.addEventListener('click', e => { if (!e.detail) act(); });
 }
@@ -187,9 +187,11 @@ function flipOff() { // that hand puts the beer down first; and the Pitts takes 
   if (ride.walk) return; finger = last + (ride.beer >= 0 ? 3.8 - ride.beer : 0); tale.birds++; karen.heat += .5; if (last < grudge || pitts.busy) return; grudge = last + 28; if (pitts.buzz(last + 8, { get x() { return ride.x; }, get y() { return Math.max(0, ride.y); }, get z() { return ride.z; } })) { radio.call('bird', 0); buzzing = true; }
 }
 // Everything else that can happen to you, for the score and the police report.
-const tale = { birds: 0, buzzed: 0, caught: 0, bonked: 0, won: 0, lost: 0, santa: 0, passed: 0, failed: 0 }; let grudge = 0, buzzing = false, why = '', where = 'THE RAMP', blink = -1, then = null, wet = 0, eyeAt = new THREE.Vector3(), called = false;
+const tale = { birds: 0, buzzed: 0, caught: 0, bonked: 0, santa: 0, passed: 0, failed: 0 }; let grudge = 0, buzzing = false, why = '', where = 'THE RAMP', blink = -1, then = null, wet = 0, eyeAt = new THREE.Vector3(), called = false;
 /** Catch the beer that is on its way to your head, and drink it. */
-function grab() { if (!people.grab()) return false; tale.caught++; tally(); radio.say(pick(['Nice catch.', 'Got it.', 'One-handed!', 'Still cold.']), 1.6); shake += 2; drink(); return true; }
+/** Reach for a beer in the air. Any time after they start to throw will do; it lands in your hand when it gets there. */
+const grab = () => people.grab();
+function caught() { tale.caught++; tally(); radio.say(pick(['Nice catch.', 'Got it.', 'One-handed!', 'Still cold.']), 1.6); shake += 2; if (!ride.walk) { treat = 'sip'; sipping = 0; } }
 const pick = a => a[Math.floor(Math.random() * a.length)];
 canvas.addEventListener('pointerdown', () => { if (people.incoming) grab(); });
 /** A quick blink, with something different on the other side of it. */
@@ -210,12 +212,12 @@ function blackOut(reason) { if (out < 0) { out = 0; elsewhere = false; why = typ
 let snapping = false; const shown = new Map();
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
 const tally = () => { // the half dozen that changed last, so it fits on a phone
-  const all = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(spills, 'rollover'), tip.best > 1 ? `${tip.best.toFixed(1)} s on two wheels` : '', count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : '', count(tale.caught, 'beer caught', 'beers caught'), count(tale.bonked, 'beer to the head', 'beers to the head'), count(tale.won, 'joust won', 'jousts won'), count(tale.lost, 'joust lost', 'jousts lost'), tale.buzzed ? `buzzed ${tale.buzzed > 1 ? tale.buzzed + ' times' : 'once'}` : '', count(tale.passed, 'sobriety test passed', 'sobriety tests passed'), count(tale.failed, 'sobriety test failed', 'sobriety tests failed')];
+  const all = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(spills, 'rollover'), tip.best > 1 ? `${tip.best.toFixed(1)} s on two wheels` : '', count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : '', count(tale.caught, 'beer caught', 'beers caught'), count(tale.bonked, 'beer to the head', 'beers to the head'), tale.buzzed ? `buzzed ${tale.buzzed > 1 ? tale.buzzed + ' times' : 'once'}` : '', count(tale.passed, 'sobriety test passed', 'sobriety tests passed'), count(tale.failed, 'sobriety test failed', 'sobriety tests failed')];
   all.forEach((s, i) => { if (s && shown.get(i)?.[0] !== s) shown.set(i, [s, performance.now()]); }); const top = [...shown.entries()].sort((a, b) => b[1][1] - a[1][1]).slice(0, touch ? 4 : 6).sort((a, b) => a[0] - b[0]); score.textContent = top.map(([, [s]]) => s).join(' · ');
 };
 function paperwork() {
   const charge = why || (tipsy > .6 ? 'DRUNK AND DECORATED' : pick(['LOITERING WITH INTENT TO TAXI', 'IMPERSONATING AN AIRCRAFT', 'UNLICENSED MERRIMENT', 'OPERATING A CART WHILE JOLLY'])), row = (a, b) => b ? [[a, b]] : [];
-  report.write({ number: 'SZP-' + (1000 + Math.floor(Math.random() * 9000)), charge, found: where, lines: [...row('Beers', sips), ...row('Zins', zins), ...row('Middle fingers', tale.birds), ...row('Golf carts flipped', spills), ...row('Jousts won', tale.won), ...row('Beers to the head', tale.bonked), ...row('Run over by Santa', tale.santa), ...row('Longest on two wheels', tip.best > .5 ? tip.best.toFixed(1) + ' s' : 0), ...row('Sobriety tests failed', tale.failed), ...row('Cans crunched', crunched), ...row('Blackouts', blackouts)] });
+  report.write({ number: 'SZP-' + (1000 + Math.floor(Math.random() * 9000)), charge, found: where, lines: [...row('Beers', sips), ...row('Zins', zins), ...row('Middle fingers', tale.birds), ...row('Golf carts flipped', spills), ...row('Beers to the head', tale.bonked), ...row('Run over by Santa', tale.santa), ...row('Longest on two wheels', tip.best > .5 ? tip.best.toFixed(1) + ' s' : 0), ...row('Sobriety tests failed', tale.failed), ...row('Cans crunched', crunched), ...row('Blackouts', blackouts)] });
 }
 // What you see goes through your eyes last.
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4, stencilBuffer: true }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, pep: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 }, wet: { value: 0 } },
@@ -259,6 +261,7 @@ function happenings(t, dt, px, pz, apart, turn) {
   if (dt > 0) { vx = ease(vx, Math.max(-14, Math.min(14, (ride.x - px) / dt)), 6, dt); vz = ease(vz, Math.max(-14, Math.min(14, (ride.z - pz) / dt)), 6, dt); }
   const awake = out < 0 && blink < 0 && !down && !tip.over, open = awake && !apart;
   const lob = people.update({ x: ride.x, z: ride.z, vx, vz, eye: eyeAt, ready: open && moved }, t, dt);
+  if (lob.caught) caught(); if (lob.leapt) radio.say(pick(['HEY!', 'Whoa!', 'Watch it!', 'Not the beer!', 'Merry Christmas to you too!']), 1.4);
   if (lob.bonk) { tale.bonked++; tally(); wet = 1; shake += 13; level += (1 - level) * .013; sound.crunch(); radio.say(pick(['Bonk.', 'Right in the forehead.', 'Free beer!']), 1.6); }
   wet = Math.max(0, wet - dt / 4.5);
   const him = santa.update({ x: ride.x, z: ride.z, safe: !open || !moved || t < safe || ride.y > 2 }, t, dt); if (him.landed) radio.call('land', 30);
@@ -273,7 +276,7 @@ function happenings(t, dt, px, pz, apart, turn) {
   if (she === 'coming') { radio.call('karen', 0); radio.say('Airport management would like a word.', 4, 'Do not let them catch you.'); }
   if (she === 'lost') { radio.call('lost', 0); radio.say('You lost them.', 2.5); }
   if (she === 'caught') { radio.call('caught', 0); cut(() => { const at = karen.begin(ride.x); Object.assign(ride, at, { speed: 0, roll: 0, lean: 0, beer: -1, sip: 0, walk: { far: 0, moving: false } }); sipping = -1; tip.reset(); look.yaw = 0; look.pitch = -.8; radio.say('Walk the yellow line.', 4.5, touch ? 'Tilt, or use the arrows, to stay on it.' : 'Left and right arrows to stay on it.'); }); }
-  catcher.classList.toggle('on', !!people.incoming); if (people.incoming) { look2.copy(people.incoming.position).project(camera); catcher.style.transform = `translate(${(look2.x + 1) / 2 * innerWidth}px, ${(1 - look2.y) / 2 * innerHeight}px) translate(-50%, 40px)`; }
+  catcher.classList.toggle('on', !!people.incoming && !people.armed); if (people.incoming) { look2.copy(people.incoming.position).project(camera); catcher.style.transform = `translate(${(look2.x + 1) / 2 * innerWidth}px, ${(1 - look2.y) / 2 * innerHeight}px) translate(-50%, 40px)`; }
   radio.update(dt);
 }
 function testOver(how) {
@@ -289,7 +292,7 @@ renderer.setAnimationLoop(ms => {
   pace(ms);
   const real = Math.min(ms / 1000 - before, .05); before = ms / 1000;
   buzz = Math.max(0, buzz - real / 14); pep = ease(pep, THREE.MathUtils.smoothstep(buzz, 0, .4), 3, real); // a zin: fourteen seconds, fading at the end
-  const dt = real * (1 + .35 * pep) * (people.incoming ? .4 : 1), t = last + dt; last = t; // and the whole world hurries up
+  const dt = real * (1 + .35 * pep) * (people.close ? .4 : 1), t = last + dt; last = t; // and the whole world hurries up
   const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0;
   const go = on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS'), steer = on('ArrowLeft', 'KeyA') - on('ArrowRight', 'KeyD'), turn = tip.over || ride.walk ? 0 : steer || tilt();
   if (ride.aboard && go > 0 && out < 0) hopOff();
@@ -343,10 +346,9 @@ renderer.setAnimationLoop(ms => {
   const hit = cans.update(ride.x, ride.z, ride.heading, ride.cart || apart ? 0 : ride.speed, dt);
   if (ride.cart && !apart && Math.abs(ride.speed) > .5) { const s = Math.sign(ride.speed); hit.crunched = cans.plow(ride.x, ride.z, -Math.sin(ride.heading) * s, -Math.cos(ride.heading) * s, Math.abs(ride.speed), 0); }
   if (hit.crunched) { crunched += hit.crunched; tally(); shake += (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 3) * (ride.cart ? .3 : 1); if (!ride.cart) ride.speed *= .97; sound.crunch(); }
-  const news = carts.update({ x: ride.x, z: ride.z, heading: ride.heading, speed: ride.speed, lance: ride.cart && !apart && !tip.over, aboard: ride.aboard, safe: !moved || down > 0 || t < safe || apart || out >= 0 }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
-  if (news.won) { tale.won++; karen.heat++; tally(); shake += 5; sound.crunch(); radio.say(pick(['Unhorsed!', 'Direct hit.', 'For Christmas!', 'Down goes the cart.']), 2); radio.call('joust', 20); cans.blast(news.won.x, news.won.z, 0, 0, 30); }
-  if (news.lost) { tale.lost++; tally(); shake += 8; tip.gust(news.way * (18 + .4 * news.lost.speed)); sound.crunch(); radio.say('Jousted!', 1.6); }
+  const news = carts.update({ x: ride.x, z: ride.z, speed: ride.speed, aboard: ride.aboard, safe: !moved || down > 0 || t < safe || apart || out >= 0 }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
   happenings(t, dt, px, pz, apart, turn);
+  if (news.rude) radio.say(pick(['Hey, watch it!', 'Learn to drive!', 'Nice driving!', 'Merry Christmas, pal!']), 1.4);
   if (news.dodged) { dodged += news.dodged; tally(); }
   if (news.hit && ride.cart) { const k = news.hit, v = 2 + .5 * k.speed; thrown.x = -Math.sin(k.heading) * v; thrown.z = -Math.cos(k.heading) * v; ride.speed *= -.3; shake += 9; safe = t + 2; bumps++; tip.shove((thrown.x * Math.cos(ride.heading) - thrown.z * Math.sin(ride.heading) > 0 ? -1 : 1) * 1.5); tally(); sound.crunch(); }
   else if (news.hit) { // off you go

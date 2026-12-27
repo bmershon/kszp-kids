@@ -13,7 +13,7 @@ export function makeTip() {
     reset() { s.angle = s.rate = s.over = s.held = s.wind = 0; },
     /** Knocked: positive to the left. */
     shove(k) { if (!s.over) s.rate += k; },
-    /** A gust or a lance, in m/s², dying away over about half a second: positive to the left. */
+    /** A gust, in m/s², dying away over about half a second: positive to the left. */
     gust(k) { if (!s.over) s.wind = k; },
     /** The tires only hold so much: how fast it can turn at this speed. */
     turn: (rate, speed) => { const most = GRIP / Math.max(.1, Math.abs(speed)); return Math.max(-most, Math.min(most, rate)); },
