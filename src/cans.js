@@ -114,5 +114,19 @@ export function makeCans(scene, envMap, density, sun) {
       else { const w = (Math.sign(off) || 1) * (1 + 2.5 * Math.random()), v = speed * (.5 + .7 * Math.random()); Object.assign(k, { vx: fx * v - fz * w, vz: fz * v + fx * w, vy: 1 + 2.5 * Math.random(), wx: 25 * (Math.random() - .5), wy: 16 * (Math.random() - .5) }); moving.add(k); }
     } }); return n;
   }
-  return { update, plow, material };
+  const spin = () => 25 * (Math.random() - .5);
+  /** A present full of them, going off. */
+  function burst(x, z, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, v = 1 + 3.5 * Math.random(), k = { x: x + .2 * Math.cos(a), z: z + .2 * Math.sin(a), y: .3 + .4 * Math.random(), shape: Math.random() < .7 ? 0 : 1, up: false, rx: a, ry: a, rz: 0, m: new Float32Array(16), vx: v * Math.cos(a), vz: v * Math.sin(a), vy: 2 + 3.5 * Math.random(), wx: spin(), wy: spin() };
+      cell(Math.floor(x / CELL), Math.floor(z / CELL)).push(k); moving.add(k); place(k);
+    }
+    dirty = .5;
+  }
+  /** Something fast went over at (x, z), heading (fx, fz): everything near takes off after it. */
+  function blast(x, z, fx, fz, most) {
+    let n = 0; around(x, z, 13, (i, j) => { for (const k of cell(i, j)) { const a = k.x - x, b = k.z - z, d = Math.hypot(a, b); if (n >= most || d > 13 || k.shape === 3 || moving.has(k) || Math.random() < .3) continue;
+      n++; const v = (1 - d / 16) * (.5 + .8 * Math.random()), w = 4 * v / (d + 1); Object.assign(k, { vx: fx * 9 * v + a * w, vz: fz * 9 * v + b * w, vy: 5.5 * v, wx: spin(), wy: spin() }); moving.add(k); } }); dirty = .5;
+  }
+  return { update, plow, burst, blast, material };
 }

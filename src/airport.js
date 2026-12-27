@@ -56,6 +56,15 @@ for (const h of HANGARS) {
 }
 for (const [x, z, a, l, w] of BUILDINGS) if (Math.hypot(x - CAFE.x, z - CAFE.z) > 24) solid(frame(x, z, -a), -l / 2, l / 2, -w / 2, w / 2);
 const cafe = frame(CAFE.x, CAFE.z, CAFE.a); solid(cafe, -8, 8, -10, 0); solid(cafe, -9, 9, 8.9, 9.1);
+/** How high the hangar roof is here, or 0 where there is none. */
+export function roof(x, z) {
+  for (const { f, w, deep, peak, eave } of HANGARS) { const a = x - f.x, b = z - f.z; if (Math.abs(a) + Math.abs(b) > 1.5 * (w + deep)) continue; const u = Math.abs(a * f.c - b * f.s), v = a * f.s + b * f.c; if (u <= w + .2 && v <= .3 && v >= -deep - .3) return peak - (peak - eave) * Math.min(1, u / w); }
+  return 0;
+}
+/** On the ridge of a hangar, looking along it. */
+export function randomRoof(last) {
+  const far = HANGARS.filter(h => !h.long && h.w > 4 && h.f.z > -170 && h.f.z < -40 && Math.abs(h.f.x) < 330 && Math.hypot(h.f.x - last[0], h.f.z - last[1]) > 60), { f, deep } = far[Math.floor(Math.random() * far.length)], [x, z] = out(f, 0, -deep / 2); return { x, z, heading: f.a + Math.PI };
+}
 /** Cans per square metre. */
 export function density(x, z) {
   if (Math.abs(z) > 230 || Math.abs(x) > 560 || blocked(x, z, .05)) return 0;

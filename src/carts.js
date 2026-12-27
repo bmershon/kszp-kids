@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { blocked, paved } from './airport.js';
 import { canGeometry } from './cans.js';
 import { LITE, physical } from './quality.js';
+import { place as lean } from './tip.js';
 
 const TOP = 11, S = 4, X0 = -500, Z0 = -190, W = 265, H = 76; // metres per second; and the 4 m grid they plan on
 const at = i => [X0 + (i % W) * S, Z0 + Math.floor(i / W) * S];
@@ -34,7 +35,7 @@ export function makeRoutes(avoid) {
 }
 
 // --- the model, facing -z, merged into one mesh with vertex colors ---
-class Merge {
+export class Merge {
   pos = []; nor = []; col = []; c = new THREE.Color(); o = new THREE.Object3D();
   add(g, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
     const o = this.o; o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(sx, sy, sz); o.updateMatrix(); g = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(o.matrix); this.c.set(color);
@@ -42,9 +43,9 @@ class Merge {
   }
   done() { const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); return g; }
 }
-const soft = (w, h, d, r = .04) => { const a = w / 2 - r, b = h / 2 - r, s = new THREE.Shape(); s.moveTo(-a, -b); s.lineTo(a, -b); s.lineTo(a, b); s.lineTo(-a, b); return new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelSize: r, bevelThickness: r, bevelSegments: 3 }).translate(0, 0, -d / 2 + r); };
-const ball = new THREE.SphereGeometry(1, 18, 12), tube = (r, l, r2 = r) => new THREE.CylinderGeometry(r2, r, l, 12);
-function limb(m, a, b, r, color) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), g = new THREE.CapsuleGeometry(r, A.distanceTo(B), 4, 10).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); m.add(g, color, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); }
+export const soft = (w, h, d, r = .04) => { const a = w / 2 - r, b = h / 2 - r, s = new THREE.Shape(); s.moveTo(-a, -b); s.lineTo(a, -b); s.lineTo(a, b); s.lineTo(-a, b); return new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelSize: r, bevelThickness: r, bevelSegments: 3 }).translate(0, 0, -d / 2 + r); };
+export const ball = new THREE.SphereGeometry(1, 18, 12), tube = (r, l, r2 = r) => new THREE.CylinderGeometry(r2, r, l, 12);
+export function limb(m, a, b, r, color) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), g = new THREE.CapsuleGeometry(r, A.distanceTo(B), 4, 10).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); m.add(g, color, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); }
 function person(m, x, santa, driving) {
   const coat = santa ? '#b3161a' : '#5a3a22', skin = '#c98d6c', y = .78, z = .22, fat = santa ? 1.25 : 1;
   m.add(ball, coat, x, y + .3, z, .1, 0, 0, .2 * fat, .33, .17 * fat); if (santa) m.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', x, y + .17, z, Math.PI / 2, 0, 0, 1, .9, 1).add(soft(.08, .07, .03, .008), '#d9b440', x, y + .17, z - .23);
@@ -58,6 +59,9 @@ function person(m, x, santa, driving) {
   arm(-1, [x - .3, y + .62, z - .3]); m.add(canGeometry(0, false), '#c3cad2', x - .3, y + .67, z - .33, .2, 0, .2).add(tube(.0335, .05), '#17479a', x - .3, y + .67, z - .33, .2, 0, .2);
   if (!driving) m.add(canGeometry(0, false), '#c3cad2', x + .3, y + 1.02, z - .12);
 }
+/** A tube of wrapping paper, held like a lance. */
+export const LANCE = { x: -.64, z: -3 };
+function lance(m, y, [one, two]) { const n = 12, long = (-LANCE.z - .1) / n; for (let k = 0; k < n; k++) m.add(tube(.036, long), k % 2 ? one : two, LANCE.x, y + .014 * k, -.1 - long * (k + .5), -Math.PI / 2 + .05); }
 function cartGeometry(i, color, yours = false) {
   const m = new Merge(), santa = i % 3 !== 1;
   m.add(soft(1.12, .12, 2.2), '#22242a', 0, .34, .02).add(soft(1.16, .42, .5, .09), color, 0, .56, -.92, -.18).add(soft(1.16, .4, .85, .07), color, 0, .55, .66).add(soft(1.1, .07, .22), '#17181b', 0, .34, -1.17).add(soft(1.1, .07, .16), '#17181b', 0, .36, 1.13);
@@ -67,6 +71,7 @@ function cartGeometry(i, color, yours = false) {
   if (!yours) { person(m, -.27, santa, true); if (i % 2 === 0) person(m, .28, !santa, false); }
   if (i % 3 === 0) for (const s of [-1, 1]) { limb(m, [s * .3, 1.92, -.5], [s * .42, 2.3, -.45], .02, '#6b4526'); limb(m, [s * .36, 2.1, -.48], [s * .54, 2.2, -.5], .016, '#6b4526'); limb(m, [s * .42, 2.28, -.45], [s * .34, 2.44, -.5], .015, '#6b4526'); } // antlers
   if (i % 3 === 0) m.add(ball, '#e01818', 0, .62, -1.2, 0, 0, 0, .085);
+  lance(m, yours ? .93 : 1.24, [['#f4efe2', '#c0181c'], ['#1c7a3e', '#e8c04a'], ['#f4efe2', '#2450a8']][yours ? 0 : i % 3]);
   for (let k = 0; k < 7; k++) m.add(canGeometry(k % 3, false), '#bfc7cf', -.4 + .13 * k, .79 + .03 * (k % 2), .92, Math.PI / 2, 0, k); // empties in the back
   return m.done();
 }
@@ -106,7 +111,7 @@ export function makeCarts(scene, envMap, avoid, x, z) {
     const pool = new THREE.Mesh(poolG, beam); pool.position.y = .016; group.add(pool);
     const wheels = [[-.5, -.8], [.5, -.8], [-.5, .74], [.5, .74]].map(([a, b]) => { const w = new THREE.Mesh(wheel, rubber); w.position.set(a, .22, b); w.rotation.order = 'YXZ'; w.castShadow = true; group.add(w); return w; });
     scene.add(group); const close = starts.filter(p => Math.hypot(p[0] - x, p[1] - z) < 110), p = pick(i < 4 && close.length ? close : starts);
-    return { group, body, wheels, x: p[0], z: p[1], end: p, path: null, s: 0, speed: 5, heading: Math.random() * 6.28, side: 0, lean: 0, seed: i * 2.1, top: TOP * (.8 + .3 * Math.random()), near: 9, passed: false };
+    return { group, body, wheels, x: p[0], z: p[1], end: p, path: null, s: 0, speed: 5, heading: Math.random() * 6.28, side: 0, lean: 0, seed: i * 2.1, top: TOP * (.8 + .3 * Math.random()), near: 9, passed: false, down: 0, way: 1, cool: 0, pool };
   });
   function plan(k, x, z) { // half the time, somewhere near you; whichever way needs the least turning round
     let best; for (let n = 0; n < 2; n++) {
@@ -117,18 +122,26 @@ export function makeCarts(scene, envMap, avoid, x, z) {
     k.limit = r.map((_, i) => { const a = r[Math.max(0, i - 3)], b = r[i], c = r[Math.min(r.length - 1, i + 3)], t = Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]), bend = Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) / 3; return i < 3 || i > r.length - 4 ? 6 : Math.min(k.top, Math.sqrt(7 / Math.max(.01, bend))); });
     for (let i = r.length - 2; i >= 0; i--) k.limit[i] = Math.min(k.limit[i], Math.sqrt(k.limit[i + 1] ** 2 + 2 * 6)); // brake in time
   }
-  /** you: { x, z, vx, vz, safe }. Returns { hit: cart or null, dodged }. */
+  /** you: { x, z, heading, speed, safe, lance (you have one), aboard (the cart you are sitting on the back of) }.
+   *  Returns { hit: cart or null, dodged, won: cart you tipped over, lost: cart that got you, and which way: 1 left }. */
   function update(you, t, dt, plow) {
-    const news = { hit: null, dodged: 0 }; let planned = false;
+    const news = { hit: null, dodged: 0, won: null, lost: null, way: 0 }, yx = -Math.sin(you.heading), yz = -Math.cos(you.heading); let planned = false;
     for (const k of list) {
+      k.cool -= dt;
+      if (k.down) { // on its side, thinking about it
+        k.down = Math.max(0, k.down - dt); const s = 4.5 - k.down, a = k.way * 1.54 * (s < .4 ? (s / .4) ** 2 : Math.min(1, k.down / .35) ** .5), { across, up } = lean(a);
+        k.speed *= Math.exp(-2.5 * dt); k.x -= Math.sin(k.heading) * k.speed * dt; k.z -= Math.cos(k.heading) * k.speed * dt; if (blocked(k.x, k.z, 1)) k.speed = 0;
+        k.group.position.set(k.x + across * Math.cos(k.heading), up, k.z - across * Math.sin(k.heading)); k.group.rotation.set(0, k.heading, a); k.pool.visible = !k.down; if (!k.down) k.speed = 1; continue;
+      }
       if (!k.path || k.s >= k.path.length - 1.01) { if (planned) continue; planned = true; plan(k, you.x, you.z); if (!k.path || k.s) continue; }
       let want = k.limit[Math.floor(k.s)]; const fx = -Math.sin(k.heading), fz = -Math.cos(k.heading);
       for (const o of list) if (o !== k) { const a = o.x - k.x, b = o.z - k.z, d = Math.hypot(a, b); if (d < 5 && (a * fx + b * fz) / d > .6) { if (-Math.sin(o.heading) * fx - Math.cos(o.heading) * fz > .3) want = Math.min(want, Math.max(2, o.speed - 1)); else if (o.seed < k.seed) want = Math.min(want, 3); } }
       const a = you.x - k.x, b = you.z - k.z, d = Math.hypot(a, b), ahead = a * fx + b * fz, right = a * -fz + b * fx;
-      if (you.safe && ahead > 0 && ahead < 9 && Math.abs(right) < 2) want = Math.min(want, 4);
+      const mine = k === you.aboard;
+      if (you.safe && !mine && ahead > 0 && ahead < 9 && Math.abs(right) < 2) want = Math.min(want, 4);
       k.speed += Math.max(-9 * dt, Math.min(4 * dt, want - k.speed)); k.s = Math.min(k.path.length - 1, k.s + k.speed * dt);
       const i = Math.min(k.path.length - 2, Math.floor(k.s)), f = k.s - i, p = k.path[i], q = k.path[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / l, nz = (q[0] - p[0]) / l;
-      let side = .55 + .4 * Math.sin(t * .9 + k.seed); if (you.safe && ahead > -1 && ahead < 11 && Math.abs(right) < 2.4) side += right > 0 ? -2.1 : 2.1; // keep right, more or less
+      let side = .55 + .4 * Math.sin(t * .9 + k.seed); if (you.safe && !mine && ahead > -1 && ahead < 11 && Math.abs(right) < 2.4) side += right > 0 ? -2.1 : 2.1; // keep right, more or less
       const cx = p[0] + (q[0] - p[0]) * f, cz = p[1] + (q[1] - p[1]) * f; k.side += (side - k.side) * Math.min(1, 2.5 * dt); while (Math.abs(k.side) > .1 && blocked(cx + nx * k.side, cz + nz * k.side, .85)) k.side *= .8;
       const ex = cx + nx * k.side - k.x, ez = cz + nz * k.side - k.z, near = k.fresh ? 1 : Math.min(1, 9 * dt); k.x += ex * near; k.z += ez * near; k.fresh = false; // eased, so changing routes never jumps
       const e = k.path[Math.min(k.path.length - 1, i + 4)], to = Math.atan2(k.x - e[0] - nx * k.side, k.z - e[1] - nz * k.side), turn = Math.atan2(Math.sin(to - k.heading), Math.cos(to - k.heading)), step = turn * Math.min(1, 5 * dt); k.heading += step;
@@ -136,11 +149,18 @@ export function makeCarts(scene, envMap, avoid, x, z) {
       k.group.position.set(k.x, 0, k.z); k.group.rotation.y = k.heading; k.body.rotation.z = k.lean + .008 * Math.sin(t * 23 + k.seed); k.body.position.y = .008 * Math.sin(t * 31 + k.seed);
       k.wheels.forEach((w, n) => { w.rotation.x -= k.speed / .22 * dt; if (n < 2) w.rotation.y = Math.max(-.5, Math.min(.5, turn)); });
       if (d < 26) plow(k.x, k.z, fx, fz, k.speed, d);
-      const push = Math.abs(ahead) < 1.35 && Math.abs(right) < .85;
+      if (you.lance && !you.safe && k.cool <= 0 && d < 8) {
+        const tx = a + yx * -LANCE.z - yz * LANCE.x, tz = b + yz * -LANCE.z + yx * LANCE.x, on = tx * fx + tz * fz, side = tx * -fz + tz * fx; // your tip, from where they sit
+        const ux = -a - fz * LANCE.x + fx * -LANCE.z, uz = -b + fx * LANCE.x + fz * -LANCE.z, on2 = ux * yx + uz * yz, side2 = ux * -yz + uz * yx; // and theirs, from where you do
+        const got = you.speed > 3 && Math.abs(on) < 1.4 && Math.abs(side) < 1.15, had = Math.abs(on2) < 1.3 && Math.abs(side2) < .8 && k.speed > 2 && you.speed > 3; // nobody jousts a parked cart
+        if (got && (!had || you.speed + 2 > k.speed * (.6 + .6 * Math.random()))) { k.down = 4.5; k.way = side < 0 ? -1 : 1; k.passed = true; k.cool = 6; k.speed *= .3; news.won = k; continue; }
+        if (had) { k.cool = 4; k.passed = true; news.lost = k; news.way = side2 < 0 ? -1 : 1; }
+      }
+      const push = !mine && Math.abs(ahead) < 1.35 && Math.abs(right) < .85;
       if (push && !you.safe) { news.hit = k; k.speed *= .5; k.passed = true; }
       if (d < k.near) k.near = d; else if (d > 5) { if (k.near < 2.6 && !k.passed && !you.safe) news.dodged++; k.near = 9; k.passed = false; }
     }
     return news;
   }
-  return { list, update };
+  return { list, update, routes: { route, nodes, at: place } };
 }
