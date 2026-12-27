@@ -25,7 +25,7 @@ Open the link and use "Add to Home Screen" to get the smashed can.
 
 - **Blackouts** leave you somewhere worse each time: on a hangar roof, in the riverbed, on the back of someone else's cart, or in a Santa suit. Then you get a police report to send to your friends.
 - **Flip the bird** and the Pitts breaks off its routine to buzz you. Hang on.
-- **People by the hangars** lob beers at you. Press F or tap while it is in the air to catch it, or wear it. Drive straight at them and they dive out of the way.
+- **People by the hangars** lob beers at you. Keep moving, or wear it. Drive straight at them and they dive out of the way.
 - **People flying RC airplanes** stand on the taxiway and fly over the runway. Ride past and the airplanes come along to buzz you. Drive at the pilot and nobody has the sticks.
 - **The crowds in the open hangars** all turn to look at you, and some of them flip you off.
 - **Other golf carts** flip you off if you pass too close.
@@ -35,7 +35,7 @@ Open the link and use "Add to Home Screen" to get the smashed can.
 
 ## How to drive
 
-Up and down arrows lean to speed up and brake, left and right carve, dragging looks around. You start in a golf cart; C swaps to the Onewheel and back, Q takes a sip (in the cart, from the can in the cup holder), E pops a zin in the cart (richer colors and a faster world for a while, and drunker sooner; on the Onewheel E sips too), T toggles drunk, Enter gives the finger, corner hard in the cart and it goes up on two wheels (tap the steering to balance there, let go to drop back; go too hard and it flips and you black out), space blacks you out and you come to somewhere else, M (or the speaker button) mutes. You can also click or tap the beer, the tin or your hand. A ghosted key next to each thing shows what to press next. On a phone, tilt to steer (or switch tilt off for arrows) and use the on-screen buttons for the rest. Each load starts you somewhere new on the field; `?at=x,z,degrees` picks the spot, and `?wake=roof` (or `river`, `aboard`, `santa`, `field`) picks where blackouts leave you. Phones get a lighter version with fewer cans; `?lite=1` or `?lite=0` picks one by hand.
+Up and down arrows lean to speed up and brake, left and right carve, dragging looks around. You start in a golf cart; C swaps to the Onewheel and back, B takes a sip of beer (in the cart, from the can in the cup holder), Z pops a zin in the cart (richer colors and a faster world for a while, and drunker sooner), T toggles drunk, Enter gives the finger, corner hard in the cart and it goes up on two wheels (tap the steering to balance there, let go to drop back; go too hard and it flips and you black out), space blacks you out and you come to somewhere else, M (or the speaker button) mutes. You can also click or tap the beer, the tin or your hand. A ghosted key next to each thing shows what to press next. On a phone, tilt to steer (or switch tilt off for arrows) and use the on-screen buttons for the rest. Each load starts you somewhere new on the field; `?at=x,z,degrees` picks the spot, and `?wake=roof` (or `river`, `aboard`, `santa`, `field`) picks where blackouts leave you. Phones get a lighter version with fewer cans; `?lite=1` or `?lite=0` picks one by hand.
 
 The layout in `src/map.js` is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. Runway markings, grass, roof colors and the riverbed follow USGS aerial imagery (public domain). Hangar heights, doors and signs are made up.
 

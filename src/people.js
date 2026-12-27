@@ -1,4 +1,4 @@
-// People standing around outside the hangars. Get close and one of them lobs you a beer: catch it, or wear it.
+// People standing around outside the hangars. Get close and one of them lobs you a beer, and you wear it.
 import * as THREE from 'three';
 import { blocked, paved } from './airport.js';
 import { canGeometry } from './cans.js';
@@ -47,11 +47,11 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
   }
   pilots.forEach(([x, z], i) => { if (!blocked(x, z, 1)) add({ ...KINDS[i % 4], beer: false, rc: true }, x, z, Math.random() * 6.28, { rc: true, watch: null }); }); // busy with an airplane: rc.js flies it
   const cans = Array.from({ length: FLIES }, () => { const m = new THREE.Mesh(canGeometry(0), canMaterial); m.castShadow = true; m.visible = false; m.frustumCulled = false; scene.add(m); return { m, on: false, v: new THREE.Vector3(), eta: 0 }; }), to = new THREE.Vector3(), from = new THREE.Vector3();
-  const axis = new THREE.Vector3(), lying = new THREE.Quaternion(); let quiet = 3, incoming = null, close = false, eager = 0;
+  const axis = new THREE.Vector3(), lying = new THREE.Quaternion(); let quiet = 3;
   const LEAP = .5, UP = 1.5, DONE = 2.1; // in the air, starting to get up, standing again
-  /** you: { x, z, vx, vz, eye, ready }. Returns { bonk } when a beer gets you, { caught } when you get it, { leapt } when somebody had to jump, { rude } when somebody flips you off. */
+  /** you: { x, z, vx, vz, eye, ready }. Returns { bonk } when a beer gets you, { leapt } when somebody had to jump, { rude } when somebody flips you off. */
   function update(you, t, dt) {
-    const news = { bonk: false, caught: false, thrown: false, leapt: false, rude: false }, fast = Math.hypot(you.vx, you.vz), hx = you.vx / (fast || 1), hz = you.vz / (fast || 1); quiet -= dt; eager -= dt; incoming = null; close = false;
+    const news = { bonk: false, thrown: false, leapt: false, rude: false }, fast = Math.hypot(you.vx, you.vz), hx = you.vx / (fast || 1), hz = you.vz / (fast || 1); quiet -= dt;
     for (const p of list) {
       const dx = you.x - p.x, dz = you.z - p.z, d = Math.hypot(dx, dz); p.group.visible = d < (p.indoors ? 90 : 170); if (d > 60) { if (!p.set) { p.group.position.set(p.x, 0, p.z); p.group.rotation.y = p.turn; p.set = true; } continue; }
       if (p.leap < 0 && you.ready && fast > 2.5) { // you are driving right at them
@@ -74,7 +74,7 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
         const was = p.wind; p.wind += dt; raise = p.wind < .55 ? 3.6 * THREE.MathUtils.smoothstep(p.wind, 0, .5) : 3.6 - 2.6 * THREE.MathUtils.smoothstep(p.wind, .55, .72); if (p.wind > 1.1) p.wind = -1;
         if (was < .6 && p.wind >= .6) { // a nice slow lob at where you are going to be
           const c = cans.find(k => !k.on) ?? cans[0], T = .95 + d / 26; from.set(.2, 1.95, -.25).applyAxisAngle(THREE.Object3D.DEFAULT_UP, p.face); from.x += p.x; from.z += p.z;
-          to.copy(you.eye); to.x += you.vx * T; to.z += you.vz * T; c.m.position.copy(from); c.v.copy(to).sub(from).divideScalar(T); c.v.y += 4.9 * T; c.on = c.m.visible = true; c.eta = T; c.age = 0; c.live = true; c.armed = eager > 0; eager = 0; news.thrown = true;
+          to.copy(you.eye); to.x += you.vx * T; to.z += you.vz * T; c.m.position.copy(from); c.v.copy(to).sub(from).divideScalar(T); c.v.y += 4.9 * T; c.on = c.m.visible = true; c.eta = T; c.age = 0; c.live = true; news.thrown = true;
         }
       }
       if (p.indoors) { // every head turns, and some of them have something to say
@@ -85,21 +85,13 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
     }
     for (const c of cans) if (c.on) {
       const p = c.m.position;
-      if (c.armed && c.live) { // your hand is up: it comes to you, whichever way you turned
-        if (!you.ready) c.armed = false;
-        else if (c.eta <= dt || p.distanceTo(you.eye) < .6) { c.on = c.live = c.armed = c.m.visible = false; news.caught = true; continue; }
-        else { to.copy(you.eye).sub(p).divideScalar(c.eta); to.x += you.vx; to.z += you.vz; to.y += 4.9 * c.eta; c.v.lerp(to, Math.min(1, 10 * dt)); }
-      }
       c.v.y -= 9.8 * dt; p.addScaledVector(c.v, dt); c.m.rotation.x += 9 * dt * (c.age < 6 ? 1 : 0); c.m.rotation.z += 4 * dt; c.eta -= dt; c.age += dt;
       if (p.y < .033) { p.y = .033; c.live = false; c.v.y = Math.abs(c.v.y) > .8 ? -.4 * c.v.y : 0; c.v.x *= .7; c.v.z *= .7; c.m.rotation.set(Math.PI / 2, 0, c.m.rotation.z); if (c.age > 5) c.on = false; }
       if (!c.live) continue; const gap = p.distanceTo(you.eye);
-      if (c.eta < .5 && gap < 6) { const e = Math.max(0, c.eta); to.copy(c.v).multiplyScalar(e).add(p); to.y -= 4.9 * e * e; to.sub(you.eye); to.x -= you.vx * e; to.z -= you.vz * e; if (to.length() < 1.8) close = true; }
-      if (you.ready && (!incoming || c.eta < incoming.eta)) incoming = c;
-      if (gap < .42 || c.eta <= 0 && gap < .8) { c.live = false; news.bonk = true; if (incoming === c) incoming = null; c.v.set(-c.v.x * .35 + you.vx, 2.2, -c.v.z * .35 + you.vz); }
-      else if (c.eta < -.1) { c.live = false; if (incoming === c) incoming = null; }
+      if (gap < .42 || c.eta <= 0 && gap < .8) { c.live = false; news.bonk = true; c.v.set(-c.v.x * .35 + you.vx, 2.2, -c.v.z * .35 + you.vz); }
+      else if (c.eta < -.1) c.live = false;
     }
     return news;
   }
-  return { list, update, cloth, get incoming() { return incoming?.m ?? null; }, get close() { return close; }, get armed() { return !!incoming?.armed; },
-    grab() { if (incoming) incoming.armed = true; else eager = .8; return !!incoming; } }; // a little early still counts
+  return { list, update, cloth };
 }
