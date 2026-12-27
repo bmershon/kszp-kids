@@ -203,7 +203,7 @@ function wake() {
   let kind = pick(['roof', 'river', 'aboard', 'santa', 'field', 'field'].filter(k => k !== woke)); if (WAKE) kind = WAKE; woke = kind; const from = [ride.x, ride.z]; Object.assign(ride, { speed: 0, roll: 0, lean: 0, y: 0, vy: 0, wash: false, aboard: null, walk: null }); rider.dress(kind === 'santa'); if (karen.mode) karen.leave(45);
   if (kind === 'roof') { Object.assign(ride, randomRoof(from), { cart: true }); ride.y = roof(ride.x, ride.z); radio.say(pick(['You are on a roof.', 'How did you get a golf cart up here?']), 5, 'There is only one way down.'); where = 'ON A HANGAR ROOF'; radio.call('roof'); }
   else if (kind === 'river') { const x = -250 + 500 * Math.random(); Object.assign(ride, { x, z: edge(x) + 42, heading: Math.PI * (.6 + .8 * Math.random()), wash: true }); ride.heading = .5 - Math.random(); ride.y = height(ride.x, ride.z); radio.say(pick(['You are in the river.', 'This is not the taxiway.']), 5, 'It is mostly sand. The airport is up the bank.'); where = 'IN THE RIVERBED'; radio.call('river'); }
-  else if (kind === 'aboard') { const k = pick(carts.list.filter(c => c.path && !c.down)); if (!k) { woke = 'field'; Object.assign(ride, randomStart(airport.props, from)); } else { ride.aboard = k; ride.cart = true; radio.say(pick(['Whose cart is this?', 'You are not driving.']), 6, touch ? 'Press go to get off.' : 'Press up to get off.'); where = 'ON SOMEONE ELSE\'S CART'; } }
+  else if (kind === 'aboard') { const k = pick(carts.list.filter(c => c.path && !c.crash)); if (!k) { woke = 'field'; Object.assign(ride, randomStart(airport.props, from)); } else { ride.aboard = k; ride.cart = true; radio.say(pick(['Whose cart is this?', 'You are not driving.']), 6, touch ? 'Press go to get off.' : 'Press up to get off.'); where = 'ON SOMEONE ELSE\'S CART'; } }
   else { Object.assign(ride, randomStart(airport.props, from)); if (kind === 'santa') { radio.say(pick(['You are Santa now.', 'Why are you dressed like this?']), 5, pick(['The suit is not yours.', 'Children are counting on you.'])); where = 'IN A SANTA SUIT'; } else { radio.say(pick(['You own a Stearman now.', 'It is still December 25th.', 'You have been elected airport manager.', 'Somebody has signed your cast.', 'You just bought a hangar.']), 5, pick(['Check your bank account.', 'Congratulations.', 'No one will say what happened.'])); where = 'ON THE RAMP'; } }
   pad.classList.toggle('board', !ride.cart); if (ride.cart && !ride.aboard && !ride.wash && ride.y < 1) makeRoom(); look.pitch = ride.cart ? -.3 : -.5;
 }
@@ -212,7 +212,7 @@ function blackOut(reason) { if (out < 0) { out = 0; elsewhere = false; why = typ
 let snapping = false; const shown = new Map();
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
 const tally = () => { // the half dozen that changed last, so it fits on a phone
-  const all = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(spills, 'rollover'), tip.best > 1 ? `${tip.best.toFixed(1)} s on two wheels` : '', count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : '', count(tale.bonked, 'beer to the head', 'beers to the head'), tale.buzzed ? `buzzed ${tale.buzzed > 1 ? tale.buzzed + ' times' : 'once'}` : '', count(tale.passed, 'sobriety test passed', 'sobriety tests passed'), count(tale.failed, 'sobriety test failed', 'sobriety tests failed')];
+  const all = [count(sips, 'sip'), count(zins, 'zin'), count(crunched, 'can crunched', 'cans crunched'), count(blackouts, 'blackout'), count(bumps, 'fender bender'), count(spills, 'rollover'), tip.best > 1 ? `${tip.best.toFixed(1)} s on two wheels` : '', count(dodged, 'cart dodged', 'carts dodged'), flattened ? `flattened ${flattened > 1 ? flattened + ' times' : 'once'}` : '', count(tale.bonked, 'beer to the head', 'beers to the head'), count(knocked, 'person bowled over', 'people bowled over'), tale.buzzed ? `buzzed ${tale.buzzed > 1 ? tale.buzzed + ' times' : 'once'}` : '', count(tale.passed, 'sobriety test passed', 'sobriety tests passed'), count(tale.failed, 'sobriety test failed', 'sobriety tests failed')];
   all.forEach((s, i) => { if (s && shown.get(i)?.[0] !== s) shown.set(i, [s, performance.now()]); }); const top = [...shown.entries()].sort((a, b) => b[1][1] - a[1][1]).slice(0, touch ? 4 : 6).sort((a, b) => a[0] - b[0]); score.textContent = top.map(([, [s]]) => s).join(' · ');
 };
 function paperwork() {
@@ -255,14 +255,16 @@ const hints = makeHints(rider, camera), reach = makeReach(canvas, camera, rider.
 });
 let last = 0, before = 0; const slope = new THREE.Vector3(0, 1, 0), steep = new THREE.Vector3(0, 1, 0), tiltQ = new THREE.Quaternion(), look2 = new THREE.Vector3();
 const flown = () => Math.hypot(pitts.group.position.x - ride.x, pitts.group.position.z - ride.z);
-let vx = 0, vz = 0, near = 1e9, onRunway = 0;
+let knocked = 0, vx = 0, vz = 0, near = 1e9, onRunway = 0;
 /** Beers, Santa, the Pitts and airport management, once a frame. */
 function happenings(t, dt, px, pz, apart, turn) {
   if (dt > 0) { vx = ease(vx, Math.max(-14, Math.min(14, (ride.x - px) / dt)), 6, dt); vz = ease(vz, Math.max(-14, Math.min(14, (ride.z - pz) / dt)), 6, dt); }
   const awake = out < 0 && blink < 0 && !down && !tip.over, open = awake && !apart;
-  const lob = people.update({ x: ride.x, z: ride.z, vx, vz, eye: eyeAt, ready: open && moved }, t, dt);
+  const lob = people.update({ x: ride.x, z: ride.z, vx, vz, eye: eyeAt, ready: open && moved, wide: ride.cart ? .6 : .3, long: ride.cart ? 1.15 : .45 }, t, dt);
   rc.update(ride, dt); if (lob.leapt) radio.say(pick(lob.leapt === 'rc' ? ['My airplane!', 'I had it trimmed!', 'NOT NOW!'] : ['HEY!', 'Whoa!', 'Watch it!', 'Not the beer!', 'Merry Christmas to you too!']), 1.4);
-  if (lob.rude && !lob.leapt) radio.say(pick(['Nice cart!', 'Slow down!', 'Shut the door!', 'Get a real airplane!']), 1.4);
+  if (lob.hit) { const p = lob.hit, v = Math.abs(ride.speed); ride.speed *= ride.cart ? .8 : .55; shake += 7; sound.crunch(); carts.splash(p.x, p.z, 4); cans.burst(p.x, p.z, 4); knocked++; tally(); radio.say(pick(p.rc ? ['My airplane!', 'I had it trimmed!'] : ['OOF!', 'My beer!', 'Who gave you a license?', 'I am fine!', 'Man down!']), 1.8); }
+  else if (lob.mood && !lob.leapt) radio.say(pick({ scared: ['NO NO NO!', 'Not like this!', 'I have a family!', 'AAAAAH!'], rude: ['Go ahead, try it!', 'You will not!', 'I am not moving!'], step: ['Easy!', 'Hey, hey, hey!', 'Look out!'] }[lob.mood]), 1.4);
+  if (lob.rude && !lob.leapt && !lob.hit && !lob.mood) radio.say(pick(['Nice cart!', 'Slow down!', 'Shut the door!', 'Get a real airplane!']), 1.4);
   if (lob.bonk) { tale.bonked++; tally(); wet = 1; shake += 13; level += (1 - level) * .013; sound.crunch(); radio.say(pick(['Bonk.', 'Right in the forehead.', 'Free beer!']), 1.6); }
   wet = Math.max(0, wet - dt / 4.5);
   const him = santa.update({ x: ride.x, z: ride.z, safe: !open || !moved || t < safe || ride.y > 2 }, t, dt); if (him.landed) radio.call('land', 30);
@@ -330,7 +332,7 @@ renderer.setAnimationLoop(ms => {
   const wide = ride.cart ? 1.1 : .6, nx = ride.x + (thrown.x - Math.sin(ride.heading) * ride.speed) * dt, nz = ride.z + (thrown.z - Math.cos(ride.heading) * ride.speed) * dt; thrown.x *= Math.exp(-3 * dt); thrown.z *= Math.exp(-3 * dt);
   const px = ride.x, pz = ride.z, high = ride.y > .6;
   const wall = (x, z, r) => high ? roof(x, z) > ride.y + 1.1 : ride.wash ? Math.abs(x) > 700 || z > edge(x) + 120 || z < edge(x) + 2 && blocked(x, Math.min(z, edge(x) - 1), r) : blocked(x, z, r); // on a roof, in the river, or the usual
-  if (ride.aboard) { const k = ride.aboard, s = Math.sin(k.heading), c = Math.cos(k.heading); ride.heading = k.heading + Math.PI; ride.x = k.x - .27 * c + 1.15 * s; ride.z = k.z + .27 * s + 1.15 * c; if (k.down) hopOff(); }
+  if (ride.aboard) { const k = ride.aboard, s = Math.sin(k.heading), c = Math.cos(k.heading); ride.heading = k.heading + Math.PI; ride.x = k.x - .27 * c + 1.15 * s; ride.z = k.z + .27 * s + 1.15 * c; if (k.crash) hopOff(); }
   else if (ride.walk) { const how = karen.walk(steer || tilt(), tipsy, t, dt); Object.assign(ride.walk, { far: karen.walked, moving: karen.time > 1.6 }); ride.x = karen.start - karen.walked; ride.z = 36 + karen.off; if (how && blink < 0 && out < 0) testOver(how); }
   else if (!wall(nx, nz, wide)) { ride.x = nx; ride.z = nz; }
   else { // scrape along a wall, or stop dead against it
@@ -346,9 +348,11 @@ renderer.setAnimationLoop(ms => {
   const hit = cans.update(ride.x, ride.z, ride.heading, ride.cart || apart ? 0 : ride.speed, dt);
   if (ride.cart && !apart && Math.abs(ride.speed) > .5) { const s = Math.sign(ride.speed); hit.crunched = cans.plow(ride.x, ride.z, -Math.sin(ride.heading) * s, -Math.cos(ride.heading) * s, Math.abs(ride.speed), 0); }
   if (hit.crunched) { crunched += hit.crunched; tally(); shake += (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 3) * (ride.cart ? .3 : 1); if (!ride.cart) ride.speed *= .97; sound.crunch(); }
-  const news = carts.update({ x: ride.x, z: ride.z, speed: ride.speed, aboard: ride.aboard, safe: !moved || down > 0 || t < safe || apart || out >= 0 }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
+  const news = carts.update({ x: ride.x, z: ride.z, speed: ride.speed, vx: -Math.sin(ride.heading) * ride.speed, vz: -Math.cos(ride.heading) * ride.speed, cart: ride.cart, solid: ride.cart && !apart, aboard: ride.aboard, safe: !moved || down > 0 || t < safe || apart || out >= 0 }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
   happenings(t, dt, px, pz, apart, turn);
   if (news.rude) radio.say(pick(['Hey, watch it!', 'Learn to drive!', 'Nice driving!', 'Merry Christmas, pal!']), 1.4);
+  if (news.drag) ride.speed *= Math.exp(-3.5 * dt);
+  if (news.wreck) { cans.burst(news.hit.x, news.hit.z, news.fire ? 16 : 9); cans.blast(news.hit.x, news.hit.z, 0, 0, 24); shake += Math.min(14, news.force); radio.call(news.fire ? 'fire' : 'wreck', 15); radio.say(pick(news.fire ? ['It is on FIRE!', 'My cart!', 'THE BEER!'] : ['The beer!', 'Man down!', 'Oh no.', 'Not again!']), 2); }
   if (news.dodged) { dodged += news.dodged; tally(); }
   if (news.hit && ride.cart) { const k = news.hit, v = 2 + .5 * k.speed; thrown.x = -Math.sin(k.heading) * v; thrown.z = -Math.cos(k.heading) * v; ride.speed *= -.3; shake += 9; safe = t + 2; bumps++; tip.shove((thrown.x * Math.cos(ride.heading) - thrown.z * Math.sin(ride.heading) > 0 ? -1 : 1) * 1.5); tally(); sound.crunch(); }
   else if (news.hit) { // off you go

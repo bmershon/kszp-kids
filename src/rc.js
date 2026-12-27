@@ -13,7 +13,7 @@ function plane(color, trim) {
   return m.done();
 }
 
-/** pilots: people from people.js, each { x, z, leap }. Gives each one a `watch`, which is where to look. */
+/** pilots: people from people.js, each { x, z, leap, fall }. Gives each one a `watch`, which is where to look. */
 export function makeRc(scene, envMap, pilots) {
   const paint = physical({ envMap, vertexColors: true, roughness: .35, clearcoat: .6 }), blur = new THREE.MeshBasicMaterial({ color: '#d8d2c4', transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }), disc = new THREE.CircleGeometry(.2, 24);
   const COLORS = [['#e0301e', '#f6efe0'], ['#f2c21c', '#1c3f94'], ['#f4f1e8', '#d2261e'], ['#2a8a4a', '#f2c21c'], ['#ff7a1a', '#20242c']];
@@ -29,7 +29,7 @@ export function makeRc(scene, envMap, pilots) {
     for (const p of list) {
       const home = p.pilot, gx = you.x - home.x, gz = you.z - home.z, g = Math.hypot(gx, gz); p.group.visible = g < 320; if (!p.group.visible) continue;
       const near = g < 60 ? Math.min(1, 24 / (Math.abs(gx) || 1)) : 0, wx = home.x + gx * near - p.x, w = Math.abs(wx), go = Math.min(w, 2.5 * dt); if (w > .01) { p.x += wx / w * go; }
-      p.lost += ((home.leap >= 0 ? 1 : 0) - p.lost) * Math.min(1, 3 * dt); // nobody has the sticks
+      p.lost += ((home.leap >= 0 || home.fall ? 1 : 0) - p.lost) * Math.min(1, 3 * dt); // nobody has the sticks
       track(p, p.u, a); track(p, p.u + .01, b); f.copy(b).sub(a); const per = f.length() / .01; f.normalize(); // metres for each unit of u
       p.next -= dt; if (!p.trick && p.next < 0 && p.lost < .1) { p.trick = Math.random() < .5 ? 'loop' : 'roll'; p.done = 0; }
       if (p.trick === 'loop') { // straight up and over, back to where it started

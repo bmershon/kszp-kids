@@ -13,6 +13,8 @@ const S = 'Santa Paula traffic, ', LINES = {
   roof: [['cart', 'golf cart, three thousand five hundred, uh, no. On a roof. Santa Paula.']], river: [['cart', 'golf cart, off-field landing in the river. No injuries. No water. Santa Paula.']],
   runway: [['cart', 'golf cart, back-taxi two-two, do not land on me, Santa Paula.'], ['other', 'Citabria going around for the golf cart. Again. Santa Paula.']],
   bird: [['pitts', 'Pitts. I saw that. Santa Paula.'], ['pitts', 'Pitts, breaking off the routine. This one is personal. Santa Paula.']], buzzed: [['cart', 'golf cart, that was VERY close, and I apologize, Santa Paula.'], ['pitts', 'Pitts, have a merry Christmas. Santa Paula.']],
+  wreck: [['other', 'cart is upside down on the ramp. Beer everywhere. Santa Paula.'], ['cart', 'golf cart, that one was parked weird, Santa Paula.']],
+  fire: [['other', 'golf cart on fire. Bring marshmallows. Santa Paula.'], ['cart', 'golf cart, uh, there is a fire. It was like that. Santa Paula.']],
   land: [['santa', 'heavy sleigh, landing two-two, not looking, Santa Paula.'], ['santa', 'five reindeer, short final. If you are on the runway, that is on you. Santa Paula.']], santa: [['santa', 'heavy sleigh, bump on the rollout, continuing. Santa Paula.']],
   zin: [['cart', 'golf cart requesting higher. And faster. Santa Paula.']],
   karen: [['karen', 'airport management to golf cart. STOP. THE CART. Santa Paula.'], ['karen', 'this is airport management, I have a clipboard, Santa Paula.']], lost: [['karen', 'airport management, lost sight of the golf cart. This is not over. Santa Paula.']], caught: [['karen', 'management to all traffic, taxiway closed for a sobriety test, Santa Paula.']], pass: [['karen', 'management. They walked it. I want a recount. Santa Paula.']],
