@@ -150,7 +150,7 @@ export function makeCarts(scene, envMap, avoid, x, z) {
       const ex = cx + nx * k.side - k.x, ez = cz + nz * k.side - k.z, near = k.fresh ? 1 : Math.min(1, (k.dazed > 0 ? 1.5 : 9) * dt); k.x += ex * near; k.z += ez * near; k.fresh = false; // eased, so changing routes never jumps
       const e = k.path[Math.min(k.path.length - 1, i + 4)], to = Math.atan2(k.x - e[0] - nx * k.side, k.z - e[1] - nz * k.side), turn = Math.atan2(Math.sin(to - k.heading), Math.cos(to - k.heading)), step = turn * Math.min(1, 5 * dt); k.heading += step;
       k.lean += (Math.max(-.13, Math.min(.13, -step / dt * k.speed * .014)) - k.lean) * Math.min(1, 6 * dt);
-      k.group.position.set(k.x, 0, k.z); k.group.rotation.y = k.heading; k.body.rotation.z = k.lean + .008 * Math.sin(t * 23 + k.seed); k.body.position.y = .008 * Math.sin(t * 31 + k.seed);
+      k.group.position.set(k.x, you.trip ? you.trip * (1.2 + Math.sin(t * 1.1 + k.seed)) : 0, k.z); k.group.rotation.y = k.heading; k.body.rotation.z = k.lean + .008 * Math.sin(t * 23 + k.seed) + .3 * (you.trip || 0) * Math.sin(t * .9 + k.seed); k.body.position.y = .008 * Math.sin(t * 31 + k.seed);
       k.wheels.forEach((w, n) => { w.rotation.x -= k.speed / .22 * dt; if (n < 2) w.rotation.y = Math.max(-.5, Math.min(.5, turn)); });
       if (d > 8) k.told = false; else if (d < 3.4 && !k.told && !mine && !you.safe && Math.abs(you.speed) > 1) { k.told = news.rude = true; k.rude = 2.8; k.hand = right > 0 ? 1 : 0; } // too close: once each time you pass
       k.rude -= dt; k.arms.forEach(({ calm, rude }, n) => {

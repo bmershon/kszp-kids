@@ -342,5 +342,7 @@ export function makeRider(envMap, canMaterial, cart) {
     if (hand2.visible) list.push({ name: 'hello', meshes: fingers }); else if (driving) list.push({ name: 'hello', meshes: hand3.visible ? holding : wheelHand });
     return list;
   }
-  return { group, update, spot, things, dress };
+  /** Nobody in the cart: you have left it. */
+  let kept = null; function loose(on) { if (on && !kept) { kept = group.children.map(c => [c, c.visible]); for (const c of group.children) c.visible = c === cart.group; for (const p of pedals) p.visible = false; } else if (!on && kept) { for (const [c, v] of kept) c.visible = v; for (const p of pedals) p.visible = true; kept = null; } }
+  return { group, update, spot, things, dress, loose };
 }

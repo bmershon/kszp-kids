@@ -70,7 +70,7 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
     const news = { bonk: false, thrown: false, leapt: false, rude: false, mood: '', hit: null }, fast = Math.hypot(you.vx, you.vz), hx = you.vx / (fast || 1), hz = you.vz / (fast || 1); quiet -= dt;
     for (const p of list) {
       if (p.fall) { tumble(p, dt); continue; }
-      const dx = you.x - p.x, dz = you.z - p.z, d = Math.hypot(dx, dz); p.group.visible = d < (p.indoors ? 90 : 170); if (d > 60) { if (!p.set) { p.group.position.set(p.x, 0, p.z); p.group.rotation.y = p.turn; p.set = true; } continue; }
+      const dx = you.x - p.x, dz = you.z - p.z, d = Math.hypot(dx, dz); p.group.visible = d < (p.indoors ? 90 : 170); if (d > 60) { if (!p.set) { p.group.position.set(p.x, 0, p.z); p.group.rotation.y = p.turn; p.group.scale.setScalar(1); p.set = true; } continue; }
       p.calm -= dt; const ahead = -dx * hx - dz * hz, off = dx * hz - dz * hx; // off: how far they are to one side of your line
       if (you.ready && fast > 2 && Math.abs(ahead) < you.long + .25 && Math.abs(off) < you.wide + .2) { knock(p, you, fast); news.hit = p; continue; }
       if (p.calm <= 0 && p.leap < 0 && you.ready && fast > 2.5 && ahead > 0 && ahead < 3 + 1.25 * fast && Math.abs(off) < 1.5) { // you are driving right at them, and everybody takes it differently
@@ -84,7 +84,7 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
       if (p.leap >= 0) { // a dive, a lie down, and back up
         const was = Math.min(1, p.leap / LEAP); p.leap += dt; const k = Math.min(1, p.leap / LEAP), a = 1.4 * THREE.MathUtils.smoothstep(k, 0, 1) * (1 - THREE.MathUtils.smoothstep(p.leap, UP, DONE));
         p.x += p.ux * p.far * (k - was); p.z += p.uz * p.far * (k - was); p.group.position.set(p.x, 2.4 * k * (1 - k) + .16 * Math.sin(a), p.z);
-        p.group.scale.y = 1; p.group.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, p.face || p.turn).premultiply(lying.setFromAxisAngle(axis.set(p.uz, 0, -p.ux), a)); p.arm.rotation.x = 2.9 * Math.min(1, a); p.set = false; if (p.leap > DONE) { p.leap = -1; p.mood = ''; p.calm = 1; } continue;
+        p.group.scale.y = p.group.scale.x; p.group.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, p.face || p.turn).premultiply(lying.setFromAxisAngle(axis.set(p.uz, 0, -p.ux), a)); p.arm.rotation.x = 2.9 * Math.min(1, a); p.set = false; if (p.leap > DONE) { p.leap = -1; p.mood = ''; p.calm = 1; } continue;
       }
       if (d < 1.7 && you.ready && fast < 2) { const k = Math.min(1.7 - d, 6 * dt), x = p.x - dx / (d || 1) * k, z = p.z - dz / (d || 1) * k; if (!blocked(x, z, .35)) { p.x = x; p.z = z; } } // out of the way, sharpish
       p.wait -= dt; const near = d < (p.indoors ? 24 : 17), want = p.watch && !p.mood ? Math.atan2(p.x - p.watch.x, p.z - p.watch.z) : near || p.mood ? Math.atan2(-dx, -dz) : p.turn; p.face = p.face || p.turn; p.face += Math.atan2(Math.sin(want - p.face), Math.cos(want - p.face)) * Math.min(1, 6 * dt);
@@ -100,8 +100,8 @@ export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = []
       if (p.indoors) { if (d > 24) p.told = false; else if (d < 13 && !p.told && you.ready && fast > 1) { p.told = true; if (Math.random() < .45) { flip(p, 2.6 + 1.2 * Math.random()); news.rude = true; } } } // every head turns, and some of them have something to say
       p.rude -= dt; if (p.bird) { const up = p.rude > 0; p.bird.visible = up; p.arm.visible = !up; if (up) p.bird.rotation.x = -1.3 * (1 - THREE.MathUtils.smoothstep(p.rude, 0, .25)) + .06 * Math.sin(t * 13 + p.seed); }
       const afraid = p.mood === 'scared'; p.cower = (p.cower ?? 0) + ((afraid ? 1 : 0) - (p.cower ?? 0)) * Math.min(1, 9 * dt); if (p.cower > .01) raise += (2.75 + .16 * Math.sin(t * 38) - raise) * p.cower; // hand up, knees bent, shaking
-      p.group.scale.y = 1 - .13 * p.cower;
-      p.arm.rotation.x = raise; p.group.position.set(p.x, .012 * Math.max(0, Math.sin(t * 2.2 + p.seed)), p.z); p.group.rotation.set(.16 * p.cower, p.face, .035 * Math.sin(t * 1.1 + p.seed) + .035 * p.cower * Math.sin(t * 43)); p.set = false;
+      const odd = you.trip || 0, big = 1 + .6 * odd * Math.sin(t * 1.4 + p.seed * 2); p.group.scale.set(big, big * (1 - .13 * p.cower), big); // odd: you have had too many zins, and they swell and shrink
+      p.arm.rotation.x = raise; p.group.position.set(p.x, .012 * Math.max(0, Math.sin(t * 2.2 + p.seed)), p.z); p.group.rotation.set(.16 * p.cower, p.face + .9 * odd * Math.sin(t * 2.1 + p.seed), .035 * Math.sin(t * 1.1 + p.seed) + .035 * p.cower * Math.sin(t * 43)); p.set = false;
     }
     for (const c of cans) if (c.on) {
       const p = c.m.position;

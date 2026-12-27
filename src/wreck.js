@@ -1,22 +1,23 @@
 // Golf carts coming apart, for real: a cart is eight heavy corners held by stiff rods, and a person is thirteen joints held by loose ones.
 // Everything falls, slides, hits walls and settles by itself (Verlet steps, 120 a second). Hit one hard enough and it burns.
 import * as THREE from 'three';
-import { blocked } from './airport.js';
+import { blocked, roof } from './airport.js';
 import { ball, COAT, limb, Merge, SKIN, soft } from './carts.js';
 import { LITE, physical } from './quality.js';
 
 const H = 1 / 120, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), rand = (a, b) => a + Math.random() * (b - a);
 export const HARD = 9.5; // metres per second between you: enough for a fire
 
-/** points: { p, q (where it was a step ago), r (radius), w (1 / weight) }. rods: [a, b, length, kind]: 0 exact, 1 no shorter than. */
-export function simulate(points, rods, rounds, slide) {
+/** points: { p, q (where it was a step ago), r (radius), w (1 / weight) }. rods: [a, b, length, kind]: 0 exact, 1 no shorter than. high: they started on a roof, so roofs count as ground. */
+export function simulate(points, rods, rounds, slide, high = false) {
   for (const o of points) {
     const { p, q } = o, vx = (p.x - q.x) * .9995, vy = (p.y - q.y) * .9995 - 9.8 * H * H, vz = (p.z - q.z) * .9995; q.copy(p); p.x += vx; p.y += vy; p.z += vz;
-    if (blocked(p.x, p.z, o.r)) { p.x = q.x; p.z = q.z; q.x += .3 * vx; q.z += .3 * vz; } // off the wall
+    let wall = blocked(p.x, p.z, o.r); if (high) { const h = wall ? roof(p.x, p.z) : 0; o.floor = h && q.y > h - .6 ? h : 0; wall &&= !o.floor && q.y < 3.6; }
+    if (wall) { p.x = q.x; p.z = q.z; q.x += .3 * vx; q.z += .3 * vz; } // off the wall
   }
   for (let n = 0; n < rounds; n++) {
     for (const [a, b, l, least] of rods) { const A = points[a], B = points[b], x = B.p.x - A.p.x, y = B.p.y - A.p.y, z = B.p.z - A.p.z, d = Math.hypot(x, y, z) || 1e-6; if (least && d >= l) continue; const k = (d - l) / d / (A.w + B.w); A.p.x += x * k * A.w; A.p.y += y * k * A.w; A.p.z += z * k * A.w; B.p.x -= x * k * B.w; B.p.y -= y * k * B.w; B.p.z -= z * k * B.w; }
-    for (const o of points) if (o.p.y < o.r) { o.p.y = o.r; o.low = true; }
+    for (const o of points) { const y = o.r + (o.floor || 0); if (o.p.y < y) { o.p.y = y; o.low = true; } }
   }
   for (const o of points) if (o.low) { o.low = false; const { p, q } = o, vy = p.y - q.y; if (vy < 0) q.y = p.y + (vy < -.012 ? .28 * vy : 0); q.x += (p.x - q.x) * slide; q.z += (p.z - q.z) * slide; } // a bounce, and scraping to a stop
 }
@@ -49,15 +50,44 @@ const pose = (m, at, x, y) => { Z.crossVectors(x, y).normalize(); X.crossVectors
 export function makeDoll(scene, material, look, at) {
   const shape = parts(look, at), rods = bones(at), group = new THREE.Group(), mesh = g => { const m = new THREE.Mesh(g, material); m.castShadow = true; m.frustumCulled = false; group.add(m); return m; }; group.visible = false; scene.add(group);
   const torso = mesh(shape.torso), head = mesh(shape.head), limbs = shape.limbs.map(mesh), points = at.map((_, i) => ({ p: V(), q: V(), r: i === HEAD ? .12 : i < 5 ? .13 : .06, w: i === HEAD ? .8 : i < 5 ? .5 : 1.4 })), P = points.map(o => o.p);
-  return { group, points,
+  return { group, points, head, torso,
     draw() { right.copy(P[SR]).sub(P[SL]).add(P[HR]).sub(P[HL]); mid.copy(P[SL]).add(P[SR]).multiplyScalar(.5); up.copy(P[HL]).add(P[HR]).multiplyScalar(-.5).add(mid); pose(torso, mid, right, up); a.copy(P[HEAD]).sub(mid); pose(head, P[HEAD], right, a); LIMBS.forEach(([i, j], n) => { dir.copy(P[i]).sub(P[j]); pose(limbs[n], P[i], right, dir); }); },
     /** Let go of at this speed, spinning about the hips. put(x, y, z, out): from their own space to the world. */
     launch(put, vx, vy, vz, spin) { at.forEach(([x, y, z], i) => { const o = points[i]; put(x, y, z, o.p); o.p.y = Math.max(o.r, o.p.y); a.set(x, y - at[HL][1] - .2, z); b.set(...spin).cross(a); o.q.set(o.p.x - (vx + b.x) * H, o.p.y - (vy + b.y) * H, o.p.z - (vz + b.z) * H); }); group.visible = true; },
-    step() { simulate(points, rods, 7, .05); },
+    step(high) { simulate(points, rods, 7, .05, high); },
     get fast() { let v = 0; for (const o of points) v = Math.max(v, o.p.distanceTo(o.q) / H); return v; },
     /** Back up: where every joint should end, then how far along, 0 to 1. */
     aim(put) { this.home = at.map(([x, y, z]) => { const o = V(); put(x, y, z, o); return o; }); for (const o of points) o.q.copy(o.p); },
     rise(s, hop) { const e = s * s * (3 - 2 * s); points.forEach((o, i) => { o.p.lerpVectors(o.q, this.home[i], e); o.p.y += hop * Math.sin(Math.PI * s); }); this.draw(); } };
+}
+
+/** Puts a cart where its corners say it is. */
+function fit(group, points) {
+  a.set(0, 0, 0); X.set(0, 0, 0); up.set(0, 0, 0); points.forEach(({ p }, i) => { X.addScaledVector(p, BOX[i][0] > 0 ? 1 : -1); up.addScaledVector(p, BOX[i][1] ? 1 : -1); a.addScaledVector(p, .125); }); right.copy(X); pose(group, a, right, up);
+  group.position.addScaledVector(Y.set(0, 1, 0).applyQuaternion(group.quaternion), -.96).addScaledVector(Z.set(0, 0, 1).applyQuaternion(group.quaternion), .025);
+}
+
+/** You, going off a roof: your cart on its own, and you on your own, with the camera in your head. */
+export function makeFall(scene, material) {
+  const points = BOX.map(([, y]) => ({ p: V(), q: V(), r: .03, w: y ? 1.5 : .55 })); let doll = null, left = 0, still = null;
+  return { on: false, t: 0, hit: 0,
+    /** group: your cart. Going this fast, over the nose. */
+    begin(group, heading, speed) {
+      doll ??= makeDoll(scene, material, { coat: '#8f1d20', legs: '#2d57a4' }, SEAT); doll.head.visible = doll.torso.visible = false; Object.assign(this, { on: true, t: 0, hit: 0 }); left = 0; group.updateMatrixWorld(true);
+      const fx = -Math.sin(heading), fz = -Math.cos(heading), v = Math.max(3.5, speed), side = rand(-.7, .7); still = group.quaternion.clone();
+      BOX.forEach(([x, y, z], i) => { const o = points[i]; o.p.set(x, y, z).applyMatrix4(group.matrixWorld); o.floor = 0; a.copy(o.p).sub(group.position); a.y -= .8; b.set(fz * 1.9 + fx * side, side * .5, -fx * 1.9 + fz * side).cross(a); o.q.set(o.p.x - (fx * v + b.x) * H, o.p.y - (.4 + b.y) * H, o.p.z - (fz * v + b.z) * H); });
+      doll.launch((x, y, z, out) => out.set(x - .27, .78 + y, .22 + z).applyMatrix4(group.matrixWorld), fx * (v + 2.4), 2, fz * (v + 2.4), [fz * 2.3, side, -fx * 2.3]);
+    },
+    /** Moves it on. True the moment your face meets the ground. */
+    step(group, dt) {
+      this.t += dt; left = Math.min(.1, left + dt); while (left >= H) { left -= H; simulate(points, CART_RODS, 8, .09, true); doll.step(true); } fit(group, points); doll.draw();
+      if (this.hit) { this.hit += dt; return false; } if (doll.points[HEAD].p.y < .45 || this.t > 5) { this.hit = 1e-6; return true; } return false;
+    },
+    eye(camera, gentle) { // gentle: no tumbling, for people who asked for less motion
+      const k = this.hit ? Math.exp(-7 * this.hit) * Math.sin(48 * this.hit) : 0; camera.quaternion.copy(gentle ? still : doll.head.quaternion); if (!gentle) camera.rotateZ(.3 * k).rotateX(.22 * k);
+      camera.position.set(0, .03, -.09).applyQuaternion(camera.quaternion).add(doll.points[HEAD].p); camera.position.y = Math.max(.1, camera.position.y + .1 * k);
+    },
+    end() { this.on = false; if (doll) doll.group.visible = false; } };
 }
 
 /** paint: what carts and people are made of. */
@@ -108,9 +138,7 @@ export function makeWrecks(scene, envMap, paint) {
   function shoved(o, you) { // your own cart is in the way
     if (!you.solid || o.p.y > 1.9) return false; const x = o.p.x - you.x, z = o.p.z - you.z, d = Math.hypot(x, z), r = 1 + o.r; if (d >= r) return false; const s = (r - d) / (d || 1) * .5; o.p.x += x * s; o.p.z += z * s; return true;
   }
-  function stand(k, w) { // where the cart really is, from its corners
-    const P = w.points.map(o => o.p); a.set(0, 0, 0); X.set(0, 0, 0); up.set(0, 0, 0); P.forEach((p, i) => { X.addScaledVector(p, BOX[i][0] > 0 ? 1 : -1); up.addScaledVector(p, BOX[i][1] ? 1 : -1); a.addScaledVector(p, .125); }); right.copy(X); pose(k.group, a, right, up); k.group.position.addScaledVector(Y.set(0, 1, 0).applyQuaternion(k.group.quaternion), -.96).addScaledVector(Z.set(0, 0, 1).applyQuaternion(k.group.quaternion), .025); k.x = k.group.position.x; k.z = k.group.position.z;
-  }
+  const stand = (k, w) => { fit(k.group, w.points); k.x = k.group.position.x; k.z = k.group.position.z; };
   /** Moves one on. Returns { over: it is back on its wheels, drag: you are pushing it }. */
   function step(k, dt, you) {
     const w = k.crash, news = { over: false, drag: false }; w.t += dt;

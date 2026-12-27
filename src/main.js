@@ -8,6 +8,7 @@ import { pittsModel } from './pitts.js';
 import { makeHints } from './hints.js';
 import { makeReach } from './reach.js';
 import { makeTip, place } from './tip.js';
+import { makeFall } from './wreck.js';
 import { makeTilt } from './tilt.js';
 import { makeRider } from './rider.js';
 import { makePitts } from './aerobatics.js';
@@ -172,7 +173,9 @@ for (const [id, act] of [['sip', drink], ['zin', zin], ['finger', flipOff], ['ou
   const b = document.getElementById(id); b.addEventListener('pointerdown', act); b.addEventListener('click', e => { if (!e.detail) act(); });
 }
 const tip = makeTip(); let spills = 0; // your cart on two wheels, or none
-let zins = 0, buzz = 0, pep = 0, bumps = 0; // buzz runs from 1 to 0 after a zin; pep is what you feel of it
+let zins = 0, buzz = 0, pep = 0, bumps = 0; // buzz: seconds left of a zin; pep, 0 to 1: what you feel of it
+let rush = 0, far = 0, trip = 0, odd = 0; // zins on top of each other; three of them and it all goes wrong for far seconds; trip, 0 to 1, is how wrong
+const FULL = 60, FADE = 30; // a minute flat out, then half a minute wearing off
 const pad = document.getElementById('pad'), tilt = makeTilt(document.getElementById('tilt')); pad.addEventListener('contextmenu', e => e.preventDefault());
 /** Between the Onewheel and a golf cart of your own. */
 function swap() {
@@ -200,7 +203,7 @@ function hopOff() { if (ride.aboard) cut(() => { const k = ride.aboard; ride.abo
 /** Where you come round. Never the same sort of place twice running. */
 let woke = ''; const WAKE = new URLSearchParams(location.search).get('wake'); // ?wake=roof, river, aboard, santa or field picks it
 function wake() {
-  let kind = pick(['roof', 'river', 'aboard', 'santa', 'field', 'field'].filter(k => k !== woke)); if (WAKE) kind = WAKE; woke = kind; const from = [ride.x, ride.z]; Object.assign(ride, { speed: 0, roll: 0, lean: 0, y: 0, vy: 0, wash: false, aboard: null, walk: null }); rider.dress(kind === 'santa'); if (karen.mode) karen.leave(45);
+  let kind = pick(['roof', 'river', 'aboard', 'santa', 'field', 'field'].filter(k => k !== woke)); if (WAKE) kind = WAKE; woke = kind; far = trip = rush = 0; if (fall.on) { fall.end(); rider.loose(false); } const from = [ride.x, ride.z]; Object.assign(ride, { speed: 0, roll: 0, lean: 0, y: 0, vy: 0, wash: false, aboard: null, walk: null }); rider.dress(kind === 'santa'); if (karen.mode) karen.leave(45);
   if (kind === 'roof') { Object.assign(ride, randomRoof(from), { cart: true }); ride.y = roof(ride.x, ride.z); radio.say(pick(['You are on a roof.', 'How did you get a golf cart up here?']), 5, 'There is only one way down.'); where = 'ON A HANGAR ROOF'; radio.call('roof'); }
   else if (kind === 'river') { const x = -250 + 500 * Math.random(); Object.assign(ride, { x, z: edge(x) + 42, heading: Math.PI * (.6 + .8 * Math.random()), wash: true }); ride.heading = .5 - Math.random(); ride.y = height(ride.x, ride.z); radio.say(pick(['You are in the river.', 'This is not the taxiway.']), 5, 'It is mostly sand. The airport is up the bank.'); where = 'IN THE RIVERBED'; radio.call('river'); }
   else if (kind === 'aboard') { const k = pick(carts.list.filter(c => c.path && !c.crash)); if (!k) { woke = 'field'; Object.assign(ride, randomStart(airport.props, from)); } else { ride.aboard = k; ride.cart = true; radio.say(pick(['Whose cart is this?', 'You are not driving.']), 6, touch ? 'Press go to get off.' : 'Press up to get off.'); where = 'ON SOMEONE ELSE\'S CART'; } }
@@ -209,6 +212,7 @@ function wake() {
 }
 const touch = matchMedia('(pointer: coarse)').matches;
 function blackOut(reason) { if (out < 0) { out = 0; elsewhere = false; why = typeof reason === 'string' ? reason : ''; snapping = true; } } // lights out, and you come to somewhere else
+const fall = makeFall(scene, people.cloth); let nap = 0; // off a roof; and how much longer to stay out
 let snapping = false; const shown = new Map();
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
 const tally = () => { // the half dozen that changed last, so it fits on a phone
@@ -220,12 +224,13 @@ function paperwork() {
   report.write({ number: 'SZP-' + (1000 + Math.floor(Math.random() * 9000)), charge, found: where, lines: [...row('Beers', sips), ...row('Zins', zins), ...row('Middle fingers', tale.birds), ...row('Golf carts flipped', spills), ...row('Beers to the head', tale.bonked), ...row('Run over by Santa', tale.santa), ...row('Longest on two wheels', tip.best > .5 ? tip.best.toFixed(1) + ' s' : 0), ...row('Sobriety tests failed', tale.failed), ...row('Cans crunched', crunched), ...row('Blackouts', blackouts)] });
 }
 // What you see goes through your eyes last.
-const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4, stencilBuffer: true }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, pep: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 }, wet: { value: 0 } },
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4, stencilBuffer: true }), eyes = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { view: { value: target.texture }, drunk: { value: 0 }, pep: { value: 0 }, t: { value: 0 }, still: { value: 0 }, lids: { value: 0 }, wet: { value: 0 }, trip: { value: 0 } },
   vertexShader: 'varying vec2 p; void main() { p = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: `varying vec2 p; uniform sampler2D view; uniform float drunk, pep, t, still, lids, wet;
+  fragmentShader: `varying vec2 p; uniform sampler2D view; uniform float drunk, pep, t, still, lids, wet, trip;
     void main() {
       float k = drunk * (1. - still); vec2 c = p - .5; float edge = dot(c, c);
       vec2 q = p + k * .011 * vec2(sin(p.y * 7. + t * 1.3), sin(p.x * 6. + t * 1.05)); q = (q - .5) * (1. - .03 * k) + .5; float drop = 0.;
+      if (trip > .01) { float m = trip * (1. - still), a = m * .5 * sin(t * .45) * (1. - 1.6 * edge); vec2 r = (q - .5) * (1. - .14 * m); q = vec2(r.x * cos(a) - r.y * sin(a), r.x * sin(a) + r.y * cos(a)) + .5 + m * .013 * vec2(sin(p.y * 15. + t * 2.), cos(p.x * 13. + t * 1.7)); } // the world goes to jelly
       if (wet > .01) for (int i = 0; i < 9; i++) { float f = float(i); vec2 s = fract(vec2(sin(f * 12.9 + 1.), sin(f * 78.2 + 2.)) * 437.5); s.y -= (1. - wet) * (.15 + .5 * fract(f * .37)); vec2 e = (p - s) * vec2(1., .72); float r = .03 + .06 * fract(f * .61), l = length(e) / r; if (l < 1.) { q -= e * (1. - l * l) * 1.3 * min(1., wet * 2.); drop = max(drop, (1. - l) * min(1., wet * 2.)); } }
       vec2 two = k * k * .03 * vec2(1. + .5 * sin(t * .7), .25 * sin(t * .9)), soft = c * drunk * .035 * smoothstep(.04, .4, edge);
       vec3 a = texture2D(view, q + two).rgb, b = texture2D(view, q - two).rgb;
@@ -235,12 +240,13 @@ const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, sa
       float grey = dot(col, vec3(.3, .6, .1)), dull = 1. - (max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))) / (max(col.r, max(col.g, col.b)) + .001);
       col = max(mix(vec3(grey), col, 1. + pep * (.55 + .6 * dull)), 0.); // a zin: every color turned up, the dull ones most
       col = mix(col, col * vec3(1.25, 1.02, .6) + .05, min(1., drop * 1.5));
-      float open = (1. - lids) * (.75 - .5 * c.x * c.x); col *= smoothstep(open + .02, open - .1, abs(c.y)) * (1. - lids * lids * lids); // eyelids
+      float open = (1. - lids) * (.75 - .5 * c.x * c.x); float shut = smoothstep(open + .02, open - .1, abs(c.y)) * (1. - lids * lids * lids); col *= shut; // eyelids
       gl_FragColor = vec4(max(col, 0.), 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      if (trip > .001) { vec3 n = 1. - gl_FragColor.rgb, x = vec3(.57735); float h = (1. - still) * .9 * sin(t * .35); n = n * cos(h) + cross(x, n) * sin(h) + x * dot(x, n) * (1. - cos(h)); gl_FragColor.rgb = mix(gl_FragColor.rgb, clamp(n, 0., 1.) * shut, trip); } // inside out
     }` }), lens = new THREE.Scene(), flatEye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), eyes); m.frustumCulled = false; lens.add(m); }
-function see(t) { eyes.uniforms.drunk.value = tipsy; eyes.uniforms.pep.value = pep; eyes.uniforms.t.value = t; eyes.uniforms.still.value = calm.matches ? 1 : 0; eyes.uniforms.wet.value = wet; renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(lens, flatEye); }
+function see(t) { eyes.uniforms.drunk.value = tipsy; eyes.uniforms.pep.value = pep; eyes.uniforms.t.value = t; eyes.uniforms.still.value = calm.matches ? 1 : 0; eyes.uniforms.wet.value = wet; eyes.uniforms.trip.value = trip; renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(lens, flatEye); }
 canvas.addEventListener('pointerdown', e => canvas.setPointerCapture(e.pointerId));
 canvas.addEventListener('pointermove', e => {
   if (!e.buttons || reach.holding(e.pointerId)) return;
@@ -260,12 +266,12 @@ let knocked = 0, vx = 0, vz = 0, near = 1e9, onRunway = 0;
 function happenings(t, dt, px, pz, apart, turn) {
   if (dt > 0) { vx = ease(vx, Math.max(-14, Math.min(14, (ride.x - px) / dt)), 6, dt); vz = ease(vz, Math.max(-14, Math.min(14, (ride.z - pz) / dt)), 6, dt); }
   const awake = out < 0 && blink < 0 && !down && !tip.over, open = awake && !apart;
-  const lob = people.update({ x: ride.x, z: ride.z, vx, vz, eye: eyeAt, ready: open && moved, wide: ride.cart ? .6 : .3, long: ride.cart ? 1.15 : .45 }, t, dt);
+  const lob = people.update({ x: ride.x, z: ride.z, vx, vz, eye: eyeAt, ready: open && moved, wide: ride.cart ? .6 : .3, long: ride.cart ? 1.15 : .45, trip }, t, dt);
   rc.update(ride, dt); if (lob.leapt) radio.say(pick(lob.leapt === 'rc' ? ['My airplane!', 'I had it trimmed!', 'NOT NOW!'] : ['HEY!', 'Whoa!', 'Watch it!', 'Not the beer!', 'Merry Christmas to you too!']), 1.4);
   if (lob.hit) { const p = lob.hit, v = Math.abs(ride.speed); ride.speed *= ride.cart ? .8 : .55; shake += 7; sound.crunch(); carts.splash(p.x, p.z, 4); cans.burst(p.x, p.z, 4); knocked++; tally(); radio.say(pick(p.rc ? ['My airplane!', 'I had it trimmed!'] : ['OOF!', 'My beer!', 'Who gave you a license?', 'I am fine!', 'Man down!']), 1.8); }
   else if (lob.mood && !lob.leapt) radio.say(pick({ scared: ['NO NO NO!', 'Not like this!', 'I have a family!', 'AAAAAH!'], rude: ['Go ahead, try it!', 'You will not!', 'I am not moving!'], step: ['Easy!', 'Hey, hey, hey!', 'Look out!'] }[lob.mood]), 1.4);
   if (lob.rude && !lob.leapt && !lob.hit && !lob.mood) radio.say(pick(['Nice cart!', 'Slow down!', 'Shut the door!', 'Get a real airplane!']), 1.4);
-  if (lob.bonk) { tale.bonked++; tally(); wet = 1; shake += 13; level += (1 - level) * .013; sound.crunch(); radio.say(pick(['Bonk.', 'Right in the forehead.', 'Free beer!']), 1.6); }
+  if (lob.bonk) { tale.bonked++; tally(); wet = 1; shake += 13; level += (1 - level) * .008; sound.crunch(); radio.say(pick(['Bonk.', 'Right in the forehead.', 'Free beer!']), 1.6); }
   wet = Math.max(0, wet - dt / 4.5);
   const him = santa.update({ x: ride.x, z: ride.z, safe: !open || !moved || t < safe || ride.y > 2 }, t, dt); if (him.landed) radio.call('land', 30);
   if (him.popped) { shake += 3; sound.crunch(); }
@@ -293,7 +299,8 @@ renderer.setAnimationLoop(ms => {
   if (loading.isConnected && last) { loading.classList.add('done'); setTimeout(() => loading.remove(), 500); }
   pace(ms);
   const real = Math.min(ms / 1000 - before, .05); before = ms / 1000;
-  buzz = Math.max(0, buzz - real / 14); pep = ease(pep, THREE.MathUtils.smoothstep(buzz, 0, .4), 3, real); // a zin: fourteen seconds, fading at the end
+  buzz = Math.max(0, buzz - real); pep = ease(pep, Math.min(1, buzz / FADE), 3, real); rush = Math.max(0, rush - real / 15); far = Math.max(0, far - real); trip = ease(trip, far > 0 ? 1 : 0, 1.3, real);
+  if (far > 0 && out < 0 && (odd -= real) < 0) { odd = 2.4; cans.blast(ride.x, ride.z, 0, 0, 40); radio.call('trip', 8); } // the cans are jumping
   const dt = real * (1 + .35 * pep), t = last + dt; last = t; // and the whole world hurries up
   const on = (...k) => k.some(c => keys.has(c)) ? 1 : 0;
   const go = on('ArrowUp', 'KeyW') - on('ArrowDown', 'KeyS'), steer = on('ArrowLeft', 'KeyA') - on('ArrowRight', 'KeyD'), turn = tip.over || ride.walk ? 0 : steer || tilt();
@@ -302,13 +309,14 @@ renderer.setAnimationLoop(ms => {
   if (sipping < 0 && t > nextSip && !ride.walk) drink(); // now and then, by itself; zins are up to you
   if (sipping >= 0) { // up, three gulps, down
     const was = sipping, cup = ride.cart && treat === 'sip', gulp = cup ? 1.4 : 1, long = cup ? 3.8 : 3.3; sipping += dt; ride.beer = cup ? sipping : -1; ride.sip = cup ? 0 : THREE.MathUtils.smoothstep(sipping, 0, .9) * (1 - THREE.MathUtils.smoothstep(sipping, 2.4, 3.3));
-    if (was < gulp && sipping >= gulp) { const k = 1 + pep; if (treat === 'zin') { zins++; buzz = 1; level += (1 - level) * .035 * k; radio.call('zin', 60); } else { sips++; level += (1 - level) * .02 * k; } tally(); } // zins hit harder, and everything hits harder on one
+    if (was < gulp && sipping >= gulp) { if (treat === 'zin') { zins++; buzz = FULL + FADE; level += (1 - level) * .024; if (++rush > 2.2) { if (!far) radio.say('Too many zins.', 3.5); far = 25; } radio.call('zin', 60); } else { sips++; level += (1 - level) * .014; } tally(); } // zins hit harder
     if (sipping > long) { sipping = ride.beer = -1; ride.sip = 0; nextSip = t + 14; const next = queued; queued = ''; if (next === 'zin') zin(); else if (next) drink(); }
   }
   tipsy = ease(tipsy, level, 1.2, dt);
   const sway = calm.matches ? .2 : 1; if (tipsy > .15 && t > hiccup) { hiccup = t + 5 + 14 * (1 - tipsy) * (.5 + Math.random()); shake += 5 * sway; }
   if (out >= 0) {
-    out += dt; eyes.uniforms.lids.value = THREE.MathUtils.smoothstep(out, 0, .8) * (1 - .75 * THREE.MathUtils.smoothstep(out, 1.9, 2.3) + .55 * THREE.MathUtils.smoothstep(out, 2.4, 2.7)) * (1 - THREE.MathUtils.smoothstep(out, 2.9, 3.9)); // one slow blink on the way back
+    out += dt; if (out > .95 && nap > 0) { const was = nap; nap -= real; out = .95; for (const s of [5.6, 2.9]) if (was > s && nap <= s) radio.say(pick(s > 3 ? ['Are they breathing?', 'Was that a golf cart?', 'Nobody touch anything.'] : ['Save the beer.', 'Somebody get the clipboard.', 'They do this every year.']), 2.2); }
+    eyes.uniforms.lids.value = THREE.MathUtils.smoothstep(out, 0, .8) * (1 - .75 * THREE.MathUtils.smoothstep(out, 1.9, 2.3) + .55 * THREE.MathUtils.smoothstep(out, 2.4, 2.7)) * (1 - THREE.MathUtils.smoothstep(out, 2.9, 3.9)); // one slow blink on the way back
     if (out > 1 && !elsewhere) { elsewhere = true; wake(); thrown.x = thrown.z = 0; down = 0; tip.reset(); look.yaw = 0; safe = t + 6; blackouts++; tally(); paperwork(); }
     if (out > 3.9) { out = -1; eyes.uniforms.lids.value = 0; }
   } else if (blink >= 0) { const was = blink; blink += real * 3; eyes.uniforms.lids.value = Math.sin(Math.min(1, blink / 2) * Math.PI) ** .5; if (was < 1 && blink >= 1) then(); if (blink >= 2) { blink = -1; eyes.uniforms.lids.value = 0; } }
@@ -317,8 +325,8 @@ renderer.setAnimationLoop(ms => {
   const slow = 5 - 3 * tipsy;
   ride.lean = ease(ride.lean, down || tip.over ? 0 : go, slow, dt);
   if (ride.walk || ride.aboard) ride.lean = ride.speed = ride.roll = 0;
-  const top = ride.cart ? 10 + 3 * pep : 8; // 8 m/s is 18 mph
-  ride.speed = Math.max(ride.cart ? -3 : -1.5, Math.min(Math.max(top, ride.speed - 6 * dt), ride.speed + (ride.lean * (ride.cart ? 4 + 3 * pep : 3.2) - ride.speed * .25) * dt));
+  const top = ride.cart ? 10 + 5 * pep : 8 + 3 * pep; // 8 m/s is 18 mph
+  ride.speed = Math.max(ride.cart ? -3 : -1.5, Math.min(Math.max(top, ride.speed - 6 * dt), ride.speed + (ride.lean * (ride.cart ? 4 + 4 * pep : 3.2 + pep) - ride.speed * .25) * dt));
   const fov = 88 + 24 * (1 - ride.narrow) + 7 * pep * (calm.matches ? 0 : 1); if (Math.abs(fov - camera.fov) > .02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   ride.roll = ease(ride.roll, (down ? 0 : turn) * Math.min(1, Math.abs(ride.speed) / 2), ride.cart && Math.abs(tip.angle) > .1 && turn * Math.sign(ride.roll) < Math.abs(ride.roll) ? 22 : slow, dt); // up on two wheels, letting go lets go at once
   const yaw = ride.cart ? tip.turn(ride.roll * 1.25 * Math.sign(ride.speed), ride.speed) : ride.roll * 1.1; ride.heading += yaw * dt;
@@ -342,13 +350,15 @@ renderer.setAnimationLoop(ms => {
   // Up and down: roofs, the riverbed, and falling off things.
   if (ride.wash && ride.z < edge(ride.x) + 1) { ride.wash = false; makeRoom(); radio.say('Back on the field.', 2.5); }
   const floor = high ? roof(ride.x, ride.z) : ride.wash ? height(ride.x, ride.z) : 0;
-  if (ride.y > floor + .35 && high) { ride.vy -= 9.8 * dt; ride.y += ride.vy * dt; if (ride.y <= floor) { ride.y = floor; } if (ride.y < .6) { ride.y = 0; ride.vy = 0; shake += 14; ride.speed *= .5; makeRoom(); for (let i = 0; i < 3; i++) sound.crunch(); cans.blast(ride.x, ride.z, 0, 0, 40); radio.say(pick(['Stuck the landing.', 'That was the only way down.']), 2.5); safe = t + 3; } }
+  if (high && ride.cart && !fall.on && out < 0 && ride.y > 2.5 && floor < .5) { fall.begin(rider.group, ride.heading, ride.speed); rider.loose(true); sipping = ride.beer = -1; queued = ''; radio.say(pick(['Uh oh.', 'Oh no no no.', 'Santa makes this look easy.']), 1.2); }
+  if (fall.on) { ride.y = 1; ride.vy = ride.speed = 0; thrown.x = thrown.z = 0; }
+  else if (ride.y > floor + .35 && high) { ride.vy -= 9.8 * dt; ride.y += ride.vy * dt; if (ride.y <= floor) { ride.y = floor; } if (ride.y < .6) { ride.y = 0; ride.vy = 0; shake += 14; ride.speed *= .5; makeRoom(); for (let i = 0; i < 3; i++) sound.crunch(); cans.blast(ride.x, ride.z, 0, 0, 40); radio.say(pick(['Stuck the landing.', 'That was the only way down.']), 2.5); safe = t + 3; } }
   else { ride.y = floor; ride.vy = 0; }
   const flying = ride.y > .6, apart = flying || ride.wash || !!ride.aboard || !!ride.walk;
   const hit = cans.update(ride.x, ride.z, ride.heading, ride.cart || apart ? 0 : ride.speed, dt);
   if (ride.cart && !apart && Math.abs(ride.speed) > .5) { const s = Math.sign(ride.speed); hit.crunched = cans.plow(ride.x, ride.z, -Math.sin(ride.heading) * s, -Math.cos(ride.heading) * s, Math.abs(ride.speed), 0); }
   if (hit.crunched) { crunched += hit.crunched; tally(); shake += (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 3) * (ride.cart ? .3 : 1); if (!ride.cart) ride.speed *= .97; sound.crunch(); }
-  const news = carts.update({ x: ride.x, z: ride.z, speed: ride.speed, vx: -Math.sin(ride.heading) * ride.speed, vz: -Math.cos(ride.heading) * ride.speed, cart: ride.cart, solid: ride.cart && !apart, aboard: ride.aboard, safe: !moved || down > 0 || t < safe || apart || out >= 0 }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
+  const news = carts.update({ x: ride.x, z: ride.z, speed: ride.speed, vx: -Math.sin(ride.heading) * ride.speed, vz: -Math.cos(ride.heading) * ride.speed, cart: ride.cart, solid: ride.cart && !apart, trip, aboard: ride.aboard, safe: !moved || down > 0 || t < safe || apart || out >= 0 }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
   happenings(t, dt, px, pz, apart, turn);
   if (news.rude) radio.say(pick(['Hey, watch it!', 'Learn to drive!', 'Nice driving!', 'Merry Christmas, pal!']), 1.4);
   if (news.drag) ride.speed *= Math.exp(-3.5 * dt);
@@ -364,17 +374,21 @@ renderer.setAnimationLoop(ms => {
   airport.update(ride.x, ride.z);
   for (const k of trees) { const close = !LITE && Math.hypot(k.x - ride.x, k.z - ride.z) < 14; k.near.visible = close; k.far.visible = !close; }
   const lean = ride.cart ? tip.angle : 0, { across, up: lift } = place(lean);
-  rider.group.position.set(ride.x + across * Math.cos(ride.heading), .16 * flatOut + lift + ride.y + (ride.aboard ? .02 : 0), ride.z - across * Math.sin(ride.heading)); rider.group.rotation.set(0, ride.heading, fell * 1.32 * flatOut + lean, 'YXZ');
+  if (!fall.on) { rider.group.position.set(ride.x + across * Math.cos(ride.heading), .16 * flatOut + lift + ride.y + (ride.aboard ? .02 : 0), ride.z - across * Math.sin(ride.heading)); rider.group.rotation.set(0, ride.heading, fell * 1.32 * flatOut + lean, 'YXZ'); }
   { // the slope of whatever you are on
     const h = flying ? roof : ride.wash ? height : null, e = .7, x = ride.x, z = ride.z; slope.set(0, 1, 0); if (h && !(flying && ride.vy)) slope.set((h(x - e, z) - h(x + e, z)) / (2 * e), 1, (h(x, z - e) - h(x, z + e)) / (2 * e)).normalize(); steep.lerp(slope, Math.min(1, 7 * dt)).normalize();
-    if (steep.y < .9999) rider.group.quaternion.premultiply(tiltQ.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, steep));
+    if (steep.y < .9999 && !fall.on) rider.group.quaternion.premultiply(tiltQ.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, steep));
   }
-  camera.position.copy(rider.update(ride, t, dt)).applyMatrix4(rider.group.matrixWorld); eyeAt.copy(camera.position);
+  if (fall.on) {
+    if (fall.step(rider.group, dt)) { wet = 1; for (let i = 0; i < 4; i++) sound.crunch(); carts.splash(camera.position.x, camera.position.z, 9); cans.burst(camera.position.x, camera.position.z, 14); cans.blast(camera.position.x, camera.position.z, 0, 0, 40); radio.say(pick(['Ow.', 'Found the ground.', 'Nailed it.']), 1.5); radio.call('drop', 0); }
+    if (fall.hit > 1.3 && out < 0) { nap = 7; blackOut('FLYING A GOLF CART WITHOUT A LICENSE'); }
+  } else camera.position.copy(rider.update(ride, t, dt)).applyMatrix4(rider.group.matrixWorld);
+  if (fall.on) { fall.eye(camera, calm.matches); ride.x = camera.position.x; ride.z = camera.position.z; } eyeAt.copy(camera.position);
   // Shadows follow you, in whole steps so their edges do not crawl.
   light.target.position.set(Math.round(ride.x / 4) * 4, 3, Math.round(ride.z / 4) * 4); light.position.copy(light.target.position).addScaledVector(sun, 200);
-  camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .06 * wobble * (ride.cart ? .4 : 1) - (calm.matches ? .9 : .4) * lean +  .0025 * pep * sway * Math.sin(t * 47), 'YXZ');
-  camera.quaternion.premultiply(rider.group.quaternion);
-  reach.update(); hints.update(ride.cart, down > 0 || out >= 0 || !!ride.walk || !!ride.aboard, dt);
+  if (!fall.on) camera.rotation.set(look.pitch - .06 * ride.lean + tipsy * sway * .05 * Math.sin(t * .61) + .3 * flatOut, look.yaw + tipsy * sway * .06 * Math.sin(t * .47), .16 * ride.roll + sway * (.025 + .13 * tipsy) * Math.sin(t * .7) + .22 * trip * sway * Math.sin(t * .5) + .06 * wobble * (ride.cart ? .4 : 1) - (calm.matches ? .9 : .4) * lean +  .0025 * pep * sway * Math.sin(t * 47), 'YXZ');
+  if (!fall.on) camera.quaternion.premultiply(rider.group.quaternion);
+  reach.update(); hints.update(ride.cart, down > 0 || out >= 0 || !!ride.walk || !!ride.aboard || fall.on, dt);
   pitts.update(t + 8, dt);
   see(t); if (snapping) { snapping = false; report.snap(canvas); }
 });
