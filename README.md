@@ -8,6 +8,8 @@ Christmas at Santa Paula Airport, at golden hour, on a Onewheel, beer in hand. T
 
 So far: the real airport layout, cans to crunch and kick, your own legs on the board, golf carts to dodge, one Pitts flying aerobatics, and a beer that slowly gets the better of you. What is planned is in [CLAUDE.md](CLAUDE.md).
 
+**Pete.** Pete is mowing the grass. Do not get too close to Pete.
+
 **The map.** Click the one in the corner to see the whole field, who is on it and what they are up to.
 
 **Buddies.** Tap HOST and text the link to a friend. They tap it and text you back a reply; tap that, go back to your game, and they are in. Each link lets in one person, and anybody who is in can invite more, up to eight. White carts are nobody; anything glowing is a person. The phones talk straight to each other, with no game server; a public STUN server tells each phone its own address. Some cell networks block that. The host has to keep the game open.

@@ -19,6 +19,7 @@ import { makePeople } from './people.js';
 import { COLORS, makeParty } from './party.js';
 import { makeMinimap } from './minimap.js';
 import { makeTruck } from './truck.js';
+import { makePete } from './pete.js';
 import { makeRc } from './rc.js';
 import { makeRadio } from './radio.js';
 import { makeReport } from './report.js';
@@ -217,11 +218,12 @@ const touch = matchMedia('(pointer: coarse)').matches;
 function blackOut(reason) { if (out < 0) { out = 0; elsewhere = false; why = typeof reason === 'string' ? reason : ''; snapping = true; } } // lights out, and you come to somewhere else
 const fall = makeFall(scene, people.cloth); let nap = 0; // off a roof; and how much longer to stay out
 const truck = makeTruck(scene, environment, carts.routes, [ride.x, ride.z]);
-const party = makeParty({ truck, scene, environment, cloth: people.cloth, ride, carts, people, rc, calm: () => calm.matches, paint: own.paint, say: (a, b) => radio.say(a, 3, b),
+const pete = makePete(scene, environment, [ride.x, ride.z]); let warned = false;
+const party = makeParty({ truck, pete, scene, environment, cloth: people.cloth, ride, carts, people, rc, calm: () => calm.matches, paint: own.paint, say: (a, b) => radio.say(a, 3, b),
   status: () => ({ angle: ride.cart ? tip.angle : 0, bird: ride.flip > .3, out: out >= 0, falling: fall.on }),
   arrive(x, z, heading) { if (fall.on) { fall.end(); rider.loose(false); } Object.assign(ride, { x: x + 3, z: z + 3, heading, speed: 0, y: 0, vy: 0, wash: false, aboard: null, walk: null, cart: true }); makeRoom(); look.yaw = 0; safe = last + 4; radio.say('You are in.', 3, 'Anything glowing is a person. White carts are nobody.'); },
   rammed({ vx, vz, force, by }) { thrown.x += vx; thrown.z += vz; shake += Math.min(14, 1.2 * force); ride.speed *= .5; sound.crunch(); if (by) { bumps++; tally(); if (ride.cart) tip.shove((vx * Math.cos(ride.heading) - vz * Math.sin(ride.heading) > 0 ? -1 : 1) * Math.min(3.2, .28 * force)); cans.burst(ride.x, ride.z, 6); radio.say(`${by} hit you!`, 1.8); } } });
-const minimap = makeMinimap({ ride, party, carts, truck, people, rc, pitts, santa, karen, me: () => fall.on ? 'falling off a roof' : out >= 0 ? 'blacked out' : ride.walk ? 'taking a sobriety test' : ride.aboard ? 'on the back of a stranger\'s cart' : down > 0 ? 'on the ground' : trip > .3 ? 'on far too many zins' : ride.flip > .3 ? 'making a point with one finger' : sipping >= 0 ? 'having a sip' : '' }, COLORS);
+const minimap = makeMinimap({ ride, party, carts, truck, pete, people, rc, pitts, santa, karen, me: () => fall.on ? 'falling off a roof' : out >= 0 ? 'blacked out' : ride.walk ? 'taking a sobriety test' : ride.aboard ? 'on the back of a stranger\'s cart' : down > 0 ? 'on the ground' : trip > .3 ? 'on far too many zins' : ride.flip > .3 ? 'making a point with one finger' : sipping >= 0 ? 'having a sip' : '' }, COLORS);
 let snapping = false; const shown = new Map();
 const count = (n, one, many = one + 's') => n ? `${n} ${n > 1 ? many : one}` : '';
 const tally = () => { // the half dozen that changed last, so it fits on a phone
@@ -268,6 +270,13 @@ const pace = makePacer(renderer.getPixelRatio(), r => { renderer.setPixelRatio(r
 const hints = makeHints(rider, camera), reach = makeReach(canvas, camera, rider.things, name => { // the thing itself, instead of its key
   const [act, code] = { sip: [drink, 'KeyB'], zin: [zin, 'KeyZ'], hello: [flipOff, 'Enter'] }[name]; act(); hints.press(code);
 });
+/** Pete does not want to talk to you. */
+function mowing(dt, apart) {
+  const here = !apart && !fall.on && out < 0 && !ride.aboard && !ride.walk; pete.update(dt, here ? ride : null, (x, z, fx, fz, v) => { const d = Math.hypot(x - ride.x, z - ride.z); if (d < 90 && cans.plow(x, z, fx, fz, v, d) && d < 16) sound.crunch(); });
+  const dx = ride.x - pete.x, dz = ride.z - pete.z, d = Math.hypot(dx, dz) || 1, r = ride.cart ? 1.6 : 1.1, warn = () => { warned = true; pete.glare(); carts.tell?.({ k: 'pete' }); radio.say("You got too close to Pete. You shouldn't have done that.", 5); }; if (d > 9) warned = false; if (!here || !moved) return;
+  if (d < 4.5 && !warned) warn(); if (d >= r) return; const nx = dx / d, nz = dz / d, force = -((-Math.sin(ride.heading) * ride.speed + thrown.x) * nx + (-Math.cos(ride.heading) * ride.speed + thrown.z) * nz); ride.x = pete.x + nx * r; ride.z = pete.z + nz * r; if (force < .4) return;
+  const v = Math.min(6, .5 * force + 1); thrown.x = nx * v; thrown.z = nz * v; ride.speed *= force > 2.5 ? -.15 : .4; if (force < 2) return; shake += Math.min(14, 1.3 * force); bumps++; tally(); sound.crunch(); warn(); // he does not move an inch
+}
 /** The blue pickup: it waits for you, you bounce off it, and it does not care. */
 function pickup(dt, apart) {
   const here = !apart && !fall.on && out < 0 && !ride.aboard && !ride.walk, things = here ? [[ride.x, ride.z, .6, true]] : [], lead = party.mode !== 'join';
@@ -381,7 +390,7 @@ renderer.setAnimationLoop(ms => {
   if (ride.cart && !apart && Math.abs(ride.speed) > .5) { const s = Math.sign(ride.speed); hit.crunched = cans.plow(ride.x, ride.z, -Math.sin(ride.heading) * s, -Math.cos(ride.heading) * s, Math.abs(ride.speed), 0); }
   if (hit.crunched) { crunched += hit.crunched; tally(); shake += (Math.random() < .5 ? -1 : 1) * (2 + Math.random() * 3) * (ride.cart ? .3 : 1); if (!ride.cart) ride.speed *= .97; sound.crunch(); }
   const news = carts.update({ x: ride.x, z: ride.z, speed: ride.speed, vx: -Math.sin(ride.heading) * ride.speed, vz: -Math.cos(ride.heading) * ride.speed, cart: ride.cart, solid: ride.cart && !apart, trip, aboard: ride.aboard, truck, safe: !moved || down > 0 || t < safe || apart || out >= 0 }, t, dt, (x, z, fx, fz, speed, d) => { if (cans.plow(x, z, fx, fz, speed, d) && d < 9 && Math.random() < .25) sound.crunch(); });
-  pickup(dt, apart); happenings(t, dt, px, pz, apart, turn);
+  pickup(dt, apart); mowing(dt, apart); happenings(t, dt, px, pz, apart, turn);
   if (news.rude) radio.say(pick(['Hey, watch it!', 'Learn to drive!', 'Nice driving!', 'Merry Christmas, pal!']), 1.4);
   if (news.drag) ride.speed *= Math.exp(-3.5 * dt);
   if (news.wreck) { cans.burst(news.hit.x, news.hit.z, news.fire ? 16 : 9); cans.blast(news.hit.x, news.hit.z, 0, 0, 24); shake += Math.min(14, news.force); radio.call(news.fire ? 'fire' : 'wreck', 15); radio.say(pick(news.fire ? ['It is on FIRE!', 'My cart!', 'THE BEER!'] : ['The beer!', 'Man down!', 'Oh no.', 'Not again!']), 2); }

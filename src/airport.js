@@ -20,6 +20,8 @@ const field = (w, zoom, sx, sy, oy = 0, ox = 0) => { // noise over a whole squar
   return f;
 };
 const boxed = p => ({ p, x0: Math.min(...p.map(q => q[0])), x1: Math.max(...p.map(q => q[0])), z0: Math.min(...p.map(q => q[1])), z1: Math.max(...p.map(q => q[1])) }), PAVING = [CORE, ...APRONS].map(boxed);
+/** How far Pete has got with the long grass: where it starts, how wide a stripe is, which stripe he is on, and how far along it. */
+export const MOWN = { value: new THREE.Vector4(0, 1, -1, 0) };
 const lawn = (x, z) => GRASS.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 export const paved = (x, z) => Math.abs(z) < 9 && Math.abs(x) < 413 || !lawn(x, z) && PAVING.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && inside(b.p, x, z));
 export const CAFE = { x: 131, z: -118, a: -.21 }; // a guess at which building
@@ -249,7 +251,9 @@ export function makeAirport(scene, envMap, sun) {
   { const V = [], k = 4; for (let b = 0; b < k; b++) { const a = b / k * 6.283 + .4, r = .05, x = Math.cos(a) * r, z = Math.sin(a) * r, w = .011; V.push(x - w * Math.sin(a), 0, z + w * Math.cos(a), x + w * Math.sin(a), 0, z - w * Math.cos(a), x * 2.4, 1, z * 2.4); const n = V.length; V.push(...V.slice(n - 6, n - 3), ...V.slice(n - 9, n - 6), ...V.slice(n - 3)); } // both sides, each lit from above
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(V.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
     const spots = []; for (const [a, b, c, d] of GRASS) for (let i = (c - a) * (d - b) * (LITE ? 2 : 3.2); i > 0; i--) { const x = a + (c - a) * rnd(), z = b + (d - b) * rnd(), r = Math.min(9, (d - b) / 2), p = Math.max(0, a + r - x, x - c + r), q = Math.max(0, b + r - z, z - d + r); if (Math.hypot(p, q) < r - .1) spots.push([x, z]); }
-    const blades = new THREE.MeshStandardMaterial({ roughness: 1 }), squares = new Map(), o = new THREE.Object3D(), c = new THREE.Color(), dry = new THREE.Color('#a89a58'), greens = ['#5c7a30', '#6d8a3a', '#4c6a28'].map(k => new THREE.Color(k));
+    const blades = new THREE.MeshStandardMaterial({ roughness: 1 }); blades.onBeforeCompile = s => { s.uniforms.mown = MOWN; s.vertexShader = 'uniform vec4 mown;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec2 at = vec2(instanceMatrix[3].x, instanceMatrix[3].z); if (at.x < -40. && at.y > 9.) { float lane = floor((at.y - mown.x) / mown.y), way = mod(lane, 2.) < .5 ? 1. : -1.; bool cut = lane >= 0. && at.x > -472. && at.x < -47. && (lane < mown.z || (lane == mown.z && (mown.w - at.x) * way > 0.)) && lane < 14.;
+        transformed.y *= cut ? .32 : 1.55; if (cut) vColor.rgb *= way > 0. ? 1.45 : .95; } }`); }; const squares = new Map(), o = new THREE.Object3D(), c = new THREE.Color(), dry = new THREE.Color('#a89a58'), greens = ['#5c7a30', '#6d8a3a', '#4c6a28'].map(k => new THREE.Color(k));
     for (const p of spots) { const k = Math.floor(p[0] / 30) + ',' + Math.floor(p[1] / 30); if (!squares.has(k)) squares.set(k, []); squares.get(k).push(p); }
     for (const [k, list] of squares) { const m = new THREE.InstancedMesh(g, blades, list.length), [x, z] = k.split(',').map(q => q * 30 + 15);
       list.forEach(([x, z], i) => { const t = noise(x / 9, z / 5); o.position.set(x, 0, z); o.rotation.y = 7 * rnd(); o.scale.set(1.3, .07 + .1 * rnd() + .07 * t, 1.3); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.copy(pick(greens)).lerp(dry, .55 * ss(t, .5, .9))); });

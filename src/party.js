@@ -42,12 +42,12 @@ export function makeParty(game) {
 
   // --- things that happen ---
   const tell = e => { if (mode === 'host') net.sure({ t: 'e', e }); else if (mode === 'join') net.sure({ t: 'e', e }); };
-  function happen(e) { if (!e || typeof e !== 'object') return; if (e.k === 'crash') carts.play(e); else people.play(e); }
+  function happen(e) { if (!e || typeof e !== 'object') return; if (e.k === 'crash') carts.play(e); else if (e.k === 'pete') game.pete.glare(); else people.play(e); }
   function ram(m, by) { game.rammed({ vx: num(m.vx, -25, 25), vz: num(m.vz, -25, 25), force: num(m.force, 0, 40), by: others.get(by)?.name ?? 'Somebody' }); const o = others.get(by); if (o) o.cool = 1.5; }
   const roster = () => [[0, name], ...[...slots].map(([, p]) => [p.slot, p.name])];
   function gather(list) { const here = new Set(); for (const [id, n] of Array.isArray(list) ? list.slice(0, MAX) : []) { const i = num(id, 0, MAX - 1) | 0; if (i === slot) continue; here.add(i); if (!others.has(i)) game.say(`${tidy(n)} is here.`); meet(i, tidy(n)); } for (const [id, o] of others) if (!here.has(id)) { game.say(`${o.name} left.`); leave(id); } show(); }
   function begin() { carts.tell = people.tell = tell; }
-  function end() { carts.tell = people.tell = null; carts.follow(null); game.truck.follow(null); for (const id of [...others.keys()]) leave(id); slots.clear(); }
+  function end() { carts.tell = people.tell = null; carts.follow(null); game.truck.follow(null); game.pete.follow(null); for (const id of [...others.keys()]) leave(id); slots.clear(); }
 
   // Everybody has one connection, to the host. ties: the host's, by call sign; the reply to an invitation says which one it answers.
   const ties = new Map(), all = (how, m, not) => { for (const [who, t] of ties) if (t.up && who !== not) t[how](m); };
@@ -81,7 +81,7 @@ export function makeParty(game) {
         if (m.t === 'hi') { slot = num(m.slot, 1, MAX - 1) | 0; state = 'open'; reply = ''; panel.hidden = true; carts.trim(5); carts.follow([]); if (Array.isArray(m.cast)) people.recast(m.cast.slice(0, 160)); game.rc.adopt(people.list.filter(p => p.rc)); game.paint(COLORS[slot]); begin(); if (Array.isArray(m.at)) game.arrive(num(m.at[0], -900, 900), num(m.at[1], -600, 900), num(m.at[2], -1e4, 1e4)); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* fine */ } fresh(); show(); }
         else if (m.t === 'full' || m.t === 'bye') { ended = true; net = null; mode = ''; end(); tie.close(); state = ''; game.say(m.t === 'full' ? 'That game is full.' : 'The host went home.', 'You have the airport to yourself.'); show(); }
         else if (slot < 0) return; else if (m.t === 'who') gather(m.all); else if (m.t === 'e') happen(m.e); else if (m.t === 'ram') ram(m, num(m.from, 0, MAX - 1) | 0); else if (m.t === 'invite') { invite = String(m.s); show(); }
-        else if (m.t === 'w') { if (Array.isArray(m.p)) for (const p of m.p) if (Array.isArray(p) && p[0] !== slot) hear(p[0], p[1]); if (Array.isArray(m.c)) carts.follow(m.c); game.truck.follow(m.r ?? []); }
+        else if (m.t === 'w') { if (Array.isArray(m.p)) for (const p of m.p) if (Array.isArray(p) && p[0] !== slot) hear(p[0], p[1]); if (Array.isArray(m.c)) carts.follow(m.c); game.truck.follow(m.r ?? []); game.pete.follow(m.m ?? NaN); }
       } }); net = tie; show();
     try { reply = `${said.slice(0, cut)}~${await tie.answer(said.slice(cut + 1))}`; state = 'Text your reply back'; } catch { ended = true; net = null; mode = ''; tie.close(); state = ''; game.say('That link did not work.', 'Ask for a new one.'); panel.hidden = true; } show();
   }
@@ -114,7 +114,7 @@ export function makeParty(game) {
   /** Once a frame. */
   function update(dt, t) {
     if (!net) return; clock += dt; const ease = 1 - Math.exp(-11 * dt);
-    if (clock - sent > 1 / 15) { sent = clock; if (mode === 'host') { if (others.size) net.fast({ t: 'w', p: [[0, mine()], ...[...others.values()].filter(o => o.s).map(o => [o.id, [o.s.x, o.s.y, o.s.z, o.s.heading, o.s.speed, o.s.angle, o.s.flags]])], c: carts.states(), r: game.truck.state() }); } else if (slot > 0) net.fast({ t: 'p', s: mine() }); }
+    if (clock - sent > 1 / 15) { sent = clock; if (mode === 'host') { if (others.size) net.fast({ t: 'w', p: [[0, mine()], ...[...others.values()].filter(o => o.s).map(o => [o.id, [o.s.x, o.s.y, o.s.z, o.s.heading, o.s.speed, o.s.angle, o.s.flags]])], c: carts.states(), r: game.truck.state(), m: game.pete.state() }); } else if (slot > 0) net.fast({ t: 'p', s: mine() }); }
     const vx = -Math.sin(ride.heading) * ride.speed, vz = -Math.cos(ride.heading) * ride.speed, st = game.status();
     for (const o of others.values()) {
       const s = o.s; o.group.visible = !!s; if (!s) continue; o.age += dt; o.cool -= dt; const go = s.speed * Math.min(.3, o.age), cart = !!(s.flags & 1) && !(s.flags & 8), turn = Math.atan2(Math.sin(s.heading - o.heading), Math.cos(s.heading - o.heading));
