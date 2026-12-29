@@ -13,7 +13,7 @@ import { makeTilt } from './tilt.js';
 import { makeRider } from './rider.js';
 import { makePitts } from './aerobatics.js';
 import { makeCarts, ownCart, playerCart } from './carts.js';
-import { bays, block, doorways, blocked, density, makeAirport, paved, randomRoof, randomStart, roof } from './airport.js';
+import { bays, block, doorways, blocked, density, makeAirport, paved, randomRoof, randomStart, leap, roof } from './airport.js';
 import { makeKaren } from './karen.js';
 import { makePeople } from './people.js';
 import { COLORS, makeParty } from './party.js';
@@ -224,7 +224,8 @@ function hopOff() { if (ride.aboard) cut(() => { const k = ride.aboard; ride.abo
 let woke = ''; const WAKE = new URLSearchParams(location.search).get('wake'); // ?wake=roof, river, aboard, coveralls or field picks it
 function wake() {
   let kind = pick(['roof', 'river', 'aboard', 'coveralls', 'field', 'field'].filter(k => k !== woke)); if (WAKE) kind = WAKE; woke = kind; far = trip = rush = 0; if (fall.on) { fall.end(); rider.loose(false); } const from = [ride.x, ride.z]; Object.assign(ride, { speed: 0, roll: 0, lean: 0, y: 0, vy: 0, wash: false, aboard: null, walk: null }); rider.dress(kind === 'coveralls'); if (karen.mode) karen.leave(45); if (fly.on) fly.end(!fly.ground); getUp(); ride.foot = null; leave(false); drive.reset(); chase.reset(); rider.group.visible = true; ride.cart = true;
-  if (kind === 'roof') { Object.assign(ride, randomRoof(from), { cart: true }); ride.y = roof(ride.x, ride.z); radio.say(pick(['You are on a roof.', 'How did you get a golf cart up here?']), 5, 'There is only one way down.'); where = 'ON A HANGAR ROOF'; }
+  hop = null; roofs = 0;
+  if (kind === 'roof') { Object.assign(ride, randomRoof(from), { cart: true }); ride.y = roof(ride.x, ride.z); radio.say(pick(['You are on a roof.', 'How did you get a golf cart up here?']), 5, 'Get a run at the edge and you can jump to the next one.'); where = 'ON A HANGAR ROOF'; }
   else if (kind === 'river') { const x = -250 + 500 * Math.random(); Object.assign(ride, { x, z: edge(x) + 42, heading: Math.PI * (.6 + .8 * Math.random()), wash: true }); ride.heading = .5 - Math.random(); ride.y = height(ride.x, ride.z); radio.say(pick(['You are in the river.', 'This is not the taxiway.']), 5, 'It is mostly sand. The airport is up the bank.'); where = 'IN THE RIVERBED'; }
   else if (kind === 'aboard') { const k = pick(carts.list.filter(c => c.path && !c.crash)); if (!k) { woke = 'field'; Object.assign(ride, randomStart(airport.props, from)); } else { ride.aboard = k; ride.cart = true; radio.say(pick(['Whose cart is this?', 'You are not driving.']), 6, touch ? 'Press go to get off.' : 'Press up to get off.'); where = 'ON SOMEONE ELSE\'S CART'; } }
   else { Object.assign(ride, randomStart(airport.props, from)); if (kind === 'coveralls') { radio.say(pick(['You are the mechanic now.', 'Why are you dressed like this?']), 5, pick(['The coveralls are not yours.', 'Somebody\'s annual is due today.'])); where = 'IN SOMEONE ELSE\'S COVERALLS'; } else { radio.say(pick(['You own a Stearman now.', 'It is Tuesday.', 'You have been elected airport manager.', 'Somebody has signed your cast.', 'You just bought a hangar.']), 5, pick(['Check your bank account.', 'Congratulations.', 'No one will say what happened.'])); where = 'ON THE RAMP'; } }
@@ -279,6 +280,7 @@ const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, sa
       if (trip > .001) { vec3 n = 1. - gl_FragColor.rgb, x = vec3(.57735); float h = (1. - still) * .9 * sin(t * .35); n = n * cos(h) + cross(x, n) * sin(h) + x * dot(x, n) * (1. - cos(h)); gl_FragColor.rgb = mix(gl_FragColor.rgb, clamp(n, 0., 1.) * shut, trip); } // inside out
     }` }), lens = new THREE.Scene(), flatEye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), eyes); m.frustumCulled = false; lens.add(m); }
 function see(t) { eyes.uniforms.drunk.value = tipsy; eyes.uniforms.pep.value = pep; eyes.uniforms.t.value = t; eyes.uniforms.still.value = calm.matches ? 1 : 0; eyes.uniforms.wet.value = wet; eyes.uniforms.trip.value = trip; eyes.uniforms.rushing.value = calm.matches ? 0 : rushing; renderer.setRenderTarget(target); renderer.render(scene, camera); lookout.render(camera, shine); if (style.on) style.render(camera); { const u = eyes.uniforms, on = style.on; u.view.value = on ? style.out : target.texture; u.plain.value = on ? 1 : 0; } renderer.setRenderTarget(null); renderer.render(lens, flatEye); }
+let hop = null, roofs = 0; // jumping from roof to roof
 let dragging = false; canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); }); for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => { dragging = false; });
 canvas.addEventListener('pointermove', e => {
   if (!e.buttons || reach.holding(e.pointerId)) return; dragging = true;
@@ -502,6 +504,7 @@ renderer.setAnimationLoop(ms => {
   if (fly.on) airborne(go, steer || tilt(), brake, on, t, dt); else if (spill.on) tumble(dt);
   else if (ride.aboard) { const k = ride.aboard, s = Math.sin(k.heading), c = Math.cos(k.heading); ride.heading = k.heading + Math.PI; ride.x = k.x - .27 * c + 1.15 * s; ride.z = k.z + .27 * s + 1.15 * c; if (k.crash) hopOff(); }
   else if (ride.walk) { const how = karen.walk(steer || tilt(), tipsy, t, dt); Object.assign(ride.walk, { far: karen.walked, moving: karen.time > 1.6 }); ride.x = karen.start - karen.walked; ride.z = 36 + karen.off; if (how && blink < 0 && out < 0) testOver(how); }
+  else if (hop) { ride.x += hop.vx * dt; ride.z += hop.vz * dt; ride.heading = hop.heading; ride.speed = hop.speed; drive.spin = 0; }
   else if (!wall(nx, nz, wide)) { ride.x = nx; ride.z = nz; }
   else { // scrape along a wall, or stop dead against it
     if (ride.foot) { if (!wall(nx, ride.z, wide)) ride.x = nx; else if (!wall(ride.x, nz, wide)) ride.z = nz; } else bounce(nx, nz, wide, wall, t);
@@ -509,9 +512,11 @@ renderer.setAnimationLoop(ms => {
   // Up and down: roofs, the riverbed, and falling off things.
   if (ride.wash && ride.z < edge(ride.x) + 1) { ride.wash = false; makeRoom(); radio.say('Back on the field.', 2.5); }
   const floor = high ? roof(ride.x, ride.z) : ride.wash ? height(ride.x, ride.z) : 0;
-  if (high && ride.cart && !fall.on && out < 0 && ride.y > 2.5 && floor < .5) { fall.begin(rider.group, ride.heading, ride.speed); rider.loose(true); sipping = ride.beer = -1; queued = ''; radio.say(pick(['Uh oh.', 'Oh no no no.', 'Pete makes this look easy.']), 1.2); }
+  if (high && ride.cart && !hop && !fall.on && !tip.over && out < 0 && ride.y > 2.5 && floor < .5 && dt > 0 && (hop = leap(ride.x, ride.y, ride.z, (ride.x - px) / dt, (ride.z - pz) / dt))) { hop.heading = ride.heading; hop.speed = ride.speed; } // roof to roof, with a run at it
+  if (high && ride.cart && !hop && !fall.on && out < 0 && ride.y > 2.5 && floor < .5) { fall.begin(rider.group, ride.heading, ride.speed); rider.loose(true); sipping = ride.beer = -1; queued = ''; radio.say(pick(['Uh oh.', 'Oh no no no.', 'Pete makes this look easy.']), 1.2); }
   if (fall.on) { ride.y = 1; ride.vy = ride.speed = 0; thrown.x = thrown.z = 0; }
   else if (fly.on || spill.on) { /* it has its own ideas about up and down */ }
+  else if (hop) { hop.t += dt; ride.y = hop.y + hop.up * hop.t - 4.9 * hop.t * hop.t; if (hop.t >= hop.T) { ride.y = roof(ride.x, ride.z) || hop.to; ride.vy = 0; if (hop.gap > 1) { shake += 5; roofs++; radio.say(pick(['Still up there.', 'Roof to roof.', 'Nobody saw that.', 'That one had an airplane in it.']), 1.6, roofs > 1 ? `${roofs} roofs so far.` : ''); } drive.jolt(-1.2); hop = null; } }
   else if (ride.y > floor + .35 && high) { ride.vy -= 9.8 * dt; ride.y += ride.vy * dt; if (ride.y <= floor) { ride.y = floor; } if (ride.y < .6) { ride.y = 0; ride.vy = 0; shake += 14; ride.speed *= .5; makeRoom(); for (let i = 0; i < 3; i++) sound.crunch(); cans.blast(ride.x, ride.z, 0, 0, 40); radio.say(pick(['Stuck the landing.', 'That was the only way down.']), 2.5); safe = t + 3; } }
   else { ride.y = floor; ride.vy = 0; }
   const flying = ride.y > .6 && !fly.on, apart = flying || ride.wash || !!ride.aboard || !!ride.walk || fly.on || spill.on;
@@ -536,7 +541,7 @@ renderer.setAnimationLoop(ms => {
   const lean = ride.cart ? tip.angle : 0, { across, up: lift } = place(lean);
   if (!fall.on && !spill.on && !fly.on) { const s = ride.cart && !ride.aboard && !ride.walk ? drive : NONE; rider.ride(s, !!brake && ride.cart); rider.group.position.set(ride.x + across * Math.cos(ride.heading), .16 * flatOut + lift + s.heave + ride.y + (ride.aboard ? .02 : 0), ride.z - across * Math.sin(ride.heading)); rider.group.rotation.set(s.pitch, ride.heading, fell * 1.32 * flatOut + lean + s.sway, 'YXZ'); }
   { // the slope of whatever you are on
-    const h = flying ? roof : ride.wash ? height : null, e = .7, x = ride.x, z = ride.z; slope.set(0, 1, 0); if (h && !(flying && ride.vy)) slope.set((h(x - e, z) - h(x + e, z)) / (2 * e), 1, (h(x, z - e) - h(x, z + e)) / (2 * e)).normalize(); steep.lerp(slope, Math.min(1, 7 * dt)).normalize();
+    const h = flying ? (a, b) => roof(a, b) || ride.y /* past the edge there is nothing to lean on */ : ride.wash ? height : null, e = .7, x = ride.x, z = ride.z; slope.set(0, 1, 0); if (h && !hop && !(flying && ride.vy)) slope.set((h(x - e, z) - h(x + e, z)) / (2 * e), 1, (h(x, z - e) - h(x, z + e)) / (2 * e)).normalize(); steep.lerp(slope, Math.min(1, 7 * dt)).normalize();
     if (steep.y < .9999 && !fall.on && !spill.on && !fly.on) rider.group.quaternion.premultiply(tiltQ.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, steep));
   }
   if (fall.on) {

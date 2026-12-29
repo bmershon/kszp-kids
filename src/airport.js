@@ -65,13 +65,20 @@ export function roof(x, z) {
   for (const { f, w, deep, peak, eave } of HANGARS) { const a = x - f.x, b = z - f.z; if (Math.abs(a) + Math.abs(b) > 1.5 * (w + deep)) continue; const u = Math.abs(a * f.c - b * f.s), v = a * f.s + b * f.c; if (u <= w + .2 && v <= .3 && v >= -deep - .3) return peak - (peak - eave) * Math.min(1, u / w); }
   return 0;
 }
+/** Off the edge of a roof at x, y, z, going vx, vz: how to come down on the next one, or null if that is too far for the speed.
+ *  Everybody gets a bit more hop than a golf cart has. */
+export function leap(x, y, z, vx, vz) {
+  const v = Math.hypot(vx, vz); if (v < 1.5) return null;
+  for (let d = .3; d < 1.4 * v + .5; d += .25) if (roof(x + vx / v * d, z + vz / v * d)) { const far = d + .9, to = roof(x + vx / v * far, z + vz / v * far) || roof(x + vx / v * d, z + vz / v * d), T = far / v, up = (to - y) / T + 4.9 * T; return up < Math.min(6.8, 1.2 + .6 * v) ? { T, up, to, y, vx, vz, t: 0, gap: d } : null; }
+  return null;
+}
 /** Just inside the door of each open hangar: [x, z, the way out]. */
 export const doorways = () => HANGARS.filter(h => h.open && h.deep > 5).map(h => [...out(h.f, (h.n % 2 ? 1 : -1) * Math.max(0, h.door - 1.9), -1.75), h.f.a + Math.PI]); // to one side: there is an airplane in the middle
 /** Open hangars, for parking in. The wide ones last. */
 export const bays = () => HANGARS.filter(h => h.open && h.deep > 7).map(h => ({ x: h.f.x, z: h.f.z, a: h.f.a + Math.PI, w: h.w, deep: h.deep, n: h.n })).sort((a, b) => a.w - b.w);
 /** On the ridge of a hangar, looking along it. */
 export function randomRoof(last) {
-  const far = HANGARS.filter(h => !h.long && h.w > 4 && h.f.z > -170 && h.f.z < -40 && Math.abs(h.f.x) < 330 && Math.hypot(h.f.x - last[0], h.f.z - last[1]) > 60), { f, deep } = far[Math.floor(Math.random() * far.length)], [x, z] = out(f, 0, -deep / 2); return { x, z, heading: f.a + Math.PI };
+  const far = HANGARS.filter(h => !h.long && h.w > 4 && h.f.z > -170 && h.f.z < -40 && Math.abs(h.f.x) < 330 && Math.hypot(h.f.x - 242, h.f.z + 100) > 14 && /* nowhere to jump to from there */ Math.hypot(h.f.x - last[0], h.f.z - last[1]) > 60), { f, deep } = far[Math.floor(Math.random() * far.length)], [x, z] = out(f, 0, -deep / 2); return { x, z, heading: f.a + Math.PI };
 }
 /** Cans per square metre. Mostly swept up against the hangars, a stray one here and there on the taxiways and the grass, and none on the
  *  runway, where it is only just above nothing: nothing at all means a wall, and kicked cans bounce off those. */
