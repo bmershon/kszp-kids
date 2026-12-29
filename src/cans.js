@@ -115,7 +115,7 @@ export function makeCans(scene, envMap, density, sun) {
     } }); return n;
   }
   const spin = () => 25 * (Math.random() - .5);
-  /** A present full of them, going off. */
+  /** A cooler full of them, going off. */
   function burst(x, z, n) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, v = 1 + 3.5 * Math.random(), k = { x: x + .2 * Math.cos(a), z: z + .2 * Math.sin(a), y: .3 + .4 * Math.random(), shape: Math.random() < .7 ? 0 : 1, up: false, rx: a, ry: a, rz: 0, m: new Float32Array(16), vx: v * Math.cos(a), vz: v * Math.sin(a), vy: 2 + 3.5 * Math.random(), wx: spin(), wy: spin() };

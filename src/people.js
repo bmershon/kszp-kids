@@ -4,20 +4,18 @@ import { blocked, paved } from './airport.js';
 import { canGeometry } from './cans.js';
 import { ball, limb, Merge, rudeArm, soft, tube } from './carts.js';
 import { LITE, physical } from './quality.js';
+import { chest, head } from './shapes.js';
 import { FEET, makeDoll } from './wreck.js';
 
 const SHOULDER = [.21, 1.43, 0];
 /** Someone on foot, facing -z, feet at 0. The right arm is separate, so it can throw or wave. */
-export function figure({ coat, legs = '#3a4a66', santa = false, vest = false, hat = 'santa', hair = '#4a3020', skin = '#c98d6c', beer = true, rc = false }) {
-  const m = new Merge(), fat = santa ? 1.25 : 1;
+export function figure({ coat, legs = '#3a4a66', big = false, vest = false, hat = 'cap', hair = '#4a3020', skin = '#c98d6c', beer = true, rc = false }) {
+  const m = new Merge(), fat = big ? 1.25 : 1;
   for (const s of [-1, 1]) { limb(m, [s * .1, .93, 0], [s * .12, .5, -.03], .082, legs); limb(m, [s * .12, .5, -.03], [s * .13, .1, .02], .062, legs); m.add(soft(.11, .1, .27, .03), '#1a1512', s * .13, .052, -.05); }
-  m.add(ball, coat, 0, 1.22, 0, 0, 0, 0, .2 * fat, .34, .155 * fat).add(ball, legs, 0, .95, 0, 0, 0, 0, .17, .12, .14);
-  if (santa) m.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', 0, 1.06, 0, Math.PI / 2, 0, 0, 1, .82, 1).add(soft(.08, .07, .03, .008), '#d9b440', 0, 1.06, -.2);
-  if (vest) { m.add(ball, '#c8f000', 0, 1.24, 0, 0, 0, 0, .212, .3, .167); for (const y of [1.12, 1.27]) m.add(new THREE.TorusGeometry(.2, .016, 6, 24), '#e9eef0', 0, y, 0, Math.PI / 2, 0, 0, 1, .8, 1); }
-  m.add(tube(.045, .1), skin, 0, 1.55, 0).add(ball, skin, 0, 1.68, -.02, 0, 0, 0, .1, .125, .112).add(ball, skin, 0, 1.67, -.135, 0, 0, 0, .02);
-  m.add(soft(.19, .045, .03, .01), '#0c0c0e', 0, 1.705, -.115); if (santa) m.add(ball, '#eeeae0', 0, 1.59, -.07, .3, 0, 0, .1, .13, .085);
-  if (hat === 'santa') m.add(new THREE.TorusGeometry(.1, .032, 8, 20), '#f0ece4', 0, 1.76, 0, Math.PI / 2 + .1).add(new THREE.ConeGeometry(.105, .28, 16), '#c0181c', .02, 1.88, .04, .5, 0, -.25).add(ball, '#f6f2ea', .09, 1.98, .13, 0, 0, 0, .042);
-  else m.add(ball, hair, 0, 1.73, .03, 0, 0, 0, .118, .11, .12).add(ball, hair, -.08, 1.64, .03, 0, 0, 0, .05, .13, .09).add(ball, hair, .08, 1.64, .03, 0, 0, 0, .05, .13, .09); // that haircut
+  m.add(chest, coat, 0, 1.22, 0, 0, 0, 0, .2 * fat, .34, .155 * fat).add(ball, legs, 0, .95, 0, 0, 0, 0, .17, .12, .14);
+  if (big) m.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', 0, 1.06, 0, Math.PI / 2, 0, 0, 1, .82, 1).add(soft(.08, .07, .03, .008), '#d9b440', 0, 1.06, -.2);
+  if (vest) { m.add(chest, '#c8f000', 0, 1.23, 0, 0, 0, 0, .214, .315, .169); for (const y of [1.12, 1.27]) m.add(new THREE.TorusGeometry(.2, .016, 6, 24), '#e9eef0', 0, y, 0, Math.PI / 2, 0, 0, 1, .8, 1); }
+  head(m, { skin, big, hat: hat || 'hair', hair, coat }, 0, 1.68, -.02); if (!hat) m.add(ball, hair, 0, 1.75, .02, 0, 0, 0, .112, .08, .122); // that haircut
   limb(m, [-.2 * fat, 1.43, 0], [-.29 * fat, 1.18, -.06], .056, coat); limb(m, [-.29 * fat, 1.18, -.06], [-.2, 1.2, -.3], .048, coat); m.add(ball, skin, -.2, 1.21, -.33, 0, 0, 0, .046);
   if (beer) m.add(canGeometry(0, false), '#c3cad2', -.2, 1.25, -.35, .1);
   else if (rc) { m.add(soft(.32, .19, .055, .02), '#2b2e35', .02, 1.2, -.42, -.7, .3).add(soft(.12, .05, .01, .004), '#9fd0c0', .02, 1.2, -.44, -.7, .3); for (const s of [-.08, .12]) limb(m, [s, 1.24, -.41 - s * .3], [s, 1.29, -.4 - s * .3], .007, '#d5d8da'); limb(m, [.02, 1.26, -.5], [.02, 1.6, -.74], .005, '#d5d8da'); } // a transmitter, aerial out
@@ -33,7 +31,7 @@ export function stand(material, kind) {
 const FLIES = LITE ? 4 : 6;
 export function makePeople(scene, envMap, canMaterial, homes, avoid, pilots = [], doors = []) {
   const cloth = physical({ envMap, envMapIntensity: .6, vertexColors: true, roughness: .8 }), list = [], pick = a => a[Math.floor(Math.random() * a.length)];
-  const KINDS = [{ coat: '#b3161a', legs: '#a31418', santa: true }, { coat: '#5a3a22' }, { coat: '#1f5a38', legs: '#2c2f36' }, { coat: '#24478f', legs: '#6b5a40', skin: '#8a5a3c' }];
+  const KINDS = [{ coat: '#2f6f7d', legs: '#8a7a5c', big: true }, { coat: '#5a3a22' }, { coat: '#1f5a38', legs: '#2c2f36' }, { coat: '#24478f', legs: '#6b5a40', skin: '#8a5a3c' }];
   const add = (kind, x, z, turn, more) => { const it = stand(cloth, kind); scene.add(it.group); list.push({ ...it, x, z, turn, face: 0, wait: 0, wind: -1, leap: -1, ux: 0, uz: 0, seed: list.length * 1.7, kind, bird: null, rude: 0, mood: '', calm: 0, fall: null, ...more }); };
   let tell = null; const say = (k, p, more) => tell?.({ k, i: list.indexOf(p), ...more }), r2 = v => Math.round(v * 100) / 100;
   const flip = (p, long) => { if (!p.bird) { p.bird = new THREE.Mesh(once('bird' + p.kind.coat, () => rudeArm(p.kind.coat, p.kind.skin)), cloth); p.bird.position.set(...SHOULDER); p.group.add(p.bird); } p.rude = long; };

@@ -1,9 +1,10 @@
-// Golf carts racing around the ramp and lanes, driven by Santas and pilots who have also had a few.
+// Golf carts racing around the ramp and lanes, driven by mechanics and pilots who have also had a few.
 import * as THREE from 'three';
 import { blocked, paved } from './airport.js';
 import { canGeometry } from './cans.js';
 import { LITE, physical } from './quality.js';
 import { HARD, makeWrecks } from './wreck.js';
+import { chest, head } from './shapes.js';
 
 const TOP = 11, S = 4, X0 = -500, Z0 = -190, W = 265, H = 76; // metres per second; and the 4 m grid they plan on
 const at = i => [X0 + (i % W) * S, Z0 + Math.floor(i / W) * S];
@@ -46,16 +47,14 @@ export class Merge {
 export const soft = (w, h, d, r = .04) => { const a = w / 2 - r, b = h / 2 - r, s = new THREE.Shape(); s.moveTo(-a, -b); s.lineTo(a, -b); s.lineTo(a, b); s.lineTo(-a, b); return new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelSize: r, bevelThickness: r, bevelSegments: 3 }).translate(0, 0, -d / 2 + r); };
 export const ball = new THREE.SphereGeometry(1, 18, 12), tube = (r, l, r2 = r) => new THREE.CylinderGeometry(r2, r, l, 12);
 export function limb(m, a, b, r, color) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), g = new THREE.CapsuleGeometry(r, A.distanceTo(B), 4, 10).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); m.add(g, color, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); }
-export const COAT = santa => santa ? '#b3161a' : '#5a3a22', SKIN = '#c98d6c';
+export const COAT = big => big ? '#2f6f7d' : '#5a3a22', SKIN = '#c98d6c';
 /** l and r: what to add the left and right arms to, so they can be swapped for a ruder one. */
-function person(m, x, santa, driving, l = m, r = m) {
-  const coat = COAT(santa), skin = SKIN, y = .78, z = .22, fat = santa ? 1.25 : 1;
-  m.add(ball, coat, x, y + .3, z, .1, 0, 0, .2 * fat, .33, .17 * fat); if (santa) m.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', x, y + .17, z, Math.PI / 2, 0, 0, 1, .9, 1).add(soft(.08, .07, .03, .008), '#d9b440', x, y + .17, z - .23);
+function person(m, x, big, driving, l = m, r = m) {
+  const coat = COAT(big), skin = SKIN, y = .78, z = .22, fat = big ? 1.25 : 1;
+  m.add(chest, coat, x, y + .3, z, .1, 0, 0, .2 * fat, .33, .17 * fat); if (big) m.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', x, y + .17, z, Math.PI / 2, 0, 0, 1, .9, 1).add(soft(.08, .07, .03, .008), '#d9b440', x, y + .17, z - .23);
   else m.add(new THREE.TorusGeometry(.1, .045, 8, 18), '#d8c9a8', x, y + .56, z, Math.PI / 2);
-  for (const s of [-1, 1]) { limb(m, [x + s * .1, y + .08, z - .05], [x + s * .12, y + .1, z - .42], .075, santa ? '#a31418' : '#3a4a66'); limb(m, [x + s * .12, y + .08, z - .44], [x + s * .12, y - .28, z - .5], .06, santa ? '#a31418' : '#3a4a66'); m.add(soft(.11, .1, .26, .03), '#1a1512', x + s * .12, y - .36, z - .56); }
-  m.add(ball, skin, x, y + .74, z - .02, 0, 0, 0, .1, .125, .112).add(ball, skin, x, y + .73, z - .135, 0, 0, 0, .02);
-  if (santa) m.add(ball, '#eeeae0', x, y + .65, z - .07, .3, 0, 0, .1, .13, .085); else m.add(soft(.19, .045, .03, .01), '#0c0c0e', x, y + .765, z - .115);
-  m.add(new THREE.TorusGeometry(.1, .032, 8, 20), '#f0ece4', x, y + .82, z, Math.PI / 2 + .1).add(new THREE.ConeGeometry(.105, .28, 16), '#c0181c', x + .02, y + .94, z + .04, .5, 0, -.25).add(ball, '#f6f2ea', x + .09, y + 1.04, z + .13, 0, 0, 0, .042);
+  for (const s of [-1, 1]) { limb(m, [x + s * .1, y + .08, z - .05], [x + s * .12, y + .1, z - .42], .075, big ? '#8a7a5c' : '#3a4a66'); limb(m, [x + s * .12, y + .08, z - .44], [x + s * .12, y - .28, z - .5], .06, big ? '#8a7a5c' : '#3a4a66'); m.add(soft(.11, .1, .26, .03), '#1a1512', x + s * .12, y - .36, z - .56); }
+  head(m, { skin, big, coat }, x, y + .74, z - .02);
   const arm = (m, s, hand) => { const e = [x + s * .27 * fat, y + .3, z - .12]; limb(m, [x + s * .19 * fat, y + .5, z], e, .058, coat); limb(m, e, hand, .05, coat); m.add(ball, skin, ...hand, 0, 0, 0, .048); };
   arm(r, 1, driving ? [x + .12, y + .28, z - .47] : [x + .3, y + .95, z - .1]);
   arm(l, -1, [x - .3, y + .62, z - .3]); l.add(canGeometry(0, false), '#c3cad2', x - .3, y + .67, z - .33, .2, 0, .2).add(tube(.0335, .05), '#17479a', x - .3, y + .67, z - .33, .2, 0, .2);
@@ -69,15 +68,13 @@ export function rudeArm(coat, skin = SKIN) {
 }
 /** Theirs comes in pieces: arms gets { left, right }, each { calm, rude, at (the shoulder) }, and seats gets { people (their shape), list: who sits where }. */
 function cartGeometry(i, color, yours = false, arms = null, seats = null) {
-  const m = new Merge(), santa = i % 3 !== 1;
+  const m = new Merge(), big = i % 3 !== 1;
   m.add(soft(1.12, .12, 2.2), '#22242a', 0, .34, .02).add(soft(1.16, .42, .5, .09), color, 0, .56, -.92, -.18).add(soft(1.16, .4, .85, .07), color, 0, .55, .66).add(soft(1.1, .07, .22), '#17181b', 0, .34, -1.17).add(soft(1.1, .07, .16), '#17181b', 0, .36, 1.13);
   m.add(soft(1.08, .12, .5, .04), '#d8ccb0', 0, .76, .32).add(soft(1.08, .44, .1, .04), '#d8ccb0', 0, 1.04, .6, .16).add(soft(1.02, .3, .06, .02), '#2a2c31', 0, .82, -.62, -.4);
   for (const s of [-1, 1]) { limb(m, [s * .53, .72, -.74], [s * .5, 1.86, -.52], .016, '#d5d8da'); limb(m, [s * .53, .74, .72], [s * .5, 1.86, .66], .016, '#d5d8da'); }
   m.add(soft(1.24, .06, 1.62, .025), i % 2 ? '#e9e5da' : color, 0, 1.9, .06); if (!yours) m.add(new THREE.TorusGeometry(.17, .014, 8, 24), '#141416', -.27, 1.08, -.3, -.9); limb(m, [-.27, 1.06, -.32], [-.27, .8, -.6], .016, '#222');
-  if (!yours) { const l = new Merge(), r = new Merge(), two = i % 2 === 0, last = two ? !santa : santa; const crew = new Merge(); person(crew, -.27, santa, true, l, two ? crew : r); if (two) person(crew, .28, !santa, false, crew, r); seats.people = crew.done(); seats.list = [{ x: -.27, santa }, ...two ? [{ x: .28, santa: !santa }] : []];
-    for (const [name, a, s, x, suit] of [['left', l, -1, -.27, santa], ['right', r, 1, two ? .28 : -.27, last]]) arms[name] = { calm: a.done(), rude: rudeArm(COAT(suit)), at: [x + s * .19 * (suit ? 1.25 : 1), 1.28, .22] }; }
-  if (i % 3 === 0) for (const s of [-1, 1]) { limb(m, [s * .3, 1.92, -.5], [s * .42, 2.3, -.45], .02, '#6b4526'); limb(m, [s * .36, 2.1, -.48], [s * .54, 2.2, -.5], .016, '#6b4526'); limb(m, [s * .42, 2.28, -.45], [s * .34, 2.44, -.5], .015, '#6b4526'); } // antlers
-  if (i % 3 === 0) m.add(ball, '#e01818', 0, .62, -1.2, 0, 0, 0, .085);
+  if (!yours) { const l = new Merge(), r = new Merge(), two = i % 2 === 0, last = two ? !big : big; const crew = new Merge(); person(crew, -.27, big, true, l, two ? crew : r); if (two) person(crew, .28, !big, false, crew, r); seats.people = crew.done(); seats.list = [{ x: -.27, big }, ...two ? [{ x: .28, big: !big }] : []];
+    for (const [name, a, s, x, suit] of [['left', l, -1, -.27, big], ['right', r, 1, two ? .28 : -.27, last]]) arms[name] = { calm: a.done(), rude: rudeArm(COAT(suit)), at: [x + s * .19 * (suit ? 1.25 : 1), 1.28, .22] }; }
   for (let k = 0; k < 7; k++) m.add(canGeometry(k % 3, false), '#bfc7cf', -.4 + .13 * k, .79 + .03 * (k % 2), .92, Math.PI / 2, 0, k); // empties in the back
   return m.done();
 }
@@ -109,7 +106,7 @@ export function playerCart(envMap, color) {
 }
 
 export function makeCarts(scene, envMap, avoid, x, z) {
-  const COLORS = ['#f2f1ec', '#ecebe6', '#f6f5f1', '#e9e9e6', '#f0eee8', '#f4f4f2', '#e6e6e2', '#efefec'].slice(0, LITE ? 5 : 8) /* white is nobody; a color is a person */, LIGHTS = ['#ff2a18', '#22ff48', '#2a62ff', '#ffae20', '#ff36c0'];
+  const COLORS = ['#f2f1ec', '#ecebe6', '#f6f5f1', '#e9e9e6', '#f0eee8', '#f4f4f2', '#e6e6e2', '#efefec'].slice(0, LITE ? 5 : 8) /* white is nobody; a color is a person */, LIGHTS = ['#ffc070', '#ffb860', '#ffca84', '#ffbc68', '#ffc47a'];
   const { route, nodes, at: place } = makeRoutes(avoid), pick = a => a[Math.floor(Math.random() * a.length)];
   const paint = physical({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .42, clearcoat: .5, clearcoatRoughness: .25 }), rubber = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
   const wheel = new Merge().add(new THREE.CylinderGeometry(.22, .22, .17, 20), '#1a1918', 0, 0, 0, 0, 0, Math.PI / 2).add(new THREE.CylinderGeometry(.12, .12, .18, 6), '#c8cbcd', 0, 0, 0, 0, 0, Math.PI / 2).done();
@@ -184,7 +181,7 @@ export function makeCarts(scene, envMap, avoid, x, z) {
     return news;
   }
   let puppets = false; const ok = v => Number.isFinite(v) && Math.abs(v) < 2000;
-  const api = { list, update, splash: wrecks.splash, routes: { route, nodes, at: place }, tell: null, // tell: hears about every crash, so other people can have it too
+  const api = { list, update, splash: wrecks.splash, puff: wrecks.puff, douse: wrecks.douse, routes: { route, nodes, at: place }, tell: null, // tell: hears about every crash, so other people can have it too
     /** Something bigger than a cart hit it. */
     shove(k, push, force, from) { wrecks.begin(k, push, force, from); api.tell?.({ k: 'crash', i: list.indexOf(k), push, force, from, at: [k.x, k.z, k.heading] }); },
     /** Everybody has the same number of carts. */

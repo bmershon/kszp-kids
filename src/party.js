@@ -6,7 +6,7 @@ import { code, makeTie } from './net.js';
 import { stand } from './people.js';
 
 export const COLORS = ['#19c37d', '#ff3b30', '#2f7bff', '#ffb300', '#c04bff', '#ff5fa8', '#00c8d7', '#ff7a1a']; // never white: white is nobody
-const NAMES = ['Captain Eggnog', 'Tinsel', 'Two Zins', 'Rudolph', 'Mistletoe', 'Beer Can Bob', 'Sleigh Bells', 'Cousin Randy', 'Frosty', 'Left Traffic'], MAX = COLORS.length;
+const NAMES = ['Captain Tailwind', 'Hot Start', 'Two Zins', 'Ground Loop', 'Crosswind', 'Beer Can Bob', 'Prop Strike', 'Cousin Randy', 'Low Oil', 'Left Traffic'], MAX = COLORS.length;
 const num = (v, lo, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0, tidy = s => String(s ?? '').replace(/[^\p{L}\p{N} .!?'_-]/gu, '').trim().slice(0, 14) || 'Somebody';
 const keep = (store, k, make) => { try { let v = store.getItem(k); if (!v) store.setItem(k, v = make()); return v; } catch { return make(); } };
 
@@ -35,10 +35,10 @@ export function makeParty(game) {
   }
   function leave(id) { const o = others.get(id); if (!o) return; others.delete(id); scene.remove(o.group); o.tag.material.map.dispose(); o.tag.material.dispose(); o.light.aura.material.dispose(); o.light.halo.material.dispose(); o.cart.dispose(); }
   function hear(id, s) { // where somebody is: [x, y, z, heading, speed, angle, flags]
-    const o = others.get(id); if (!o || !Array.isArray(s)) return; const first = !o.s; o.s = { x: num(s[0], -900, 900), y: num(s[1], -20, 60), z: num(s[2], -600, 900), heading: num(s[3], -1e4, 1e4), speed: num(s[4], -30, 30), angle: num(s[5], -3, 3), flags: num(s[6], 0, 255) | 0 }; o.age = 0;
+    const o = others.get(id); if (!o || !Array.isArray(s)) return; const first = !o.s; o.s = { x: num(s[0], -4500, 4500), y: num(s[1], -20, 2000), z: num(s[2], -4500, 4500), heading: num(s[3], -1e4, 1e4), speed: num(s[4], -30, 120), angle: num(s[5], -3, 3), flags: num(s[6], 0, 255) | 0 }; o.age = 0;
     if (first || Math.hypot(o.s.x - o.x, o.s.z - o.z) > 14) Object.assign(o, { x: o.s.x, y: o.s.y, z: o.s.z, heading: o.s.heading }); // woke up somewhere else
   }
-  const mine = () => { const s = game.status(), r = v => Math.round(v * 100) / 100; return [r(ride.x), r(ride.y), r(ride.z), r(ride.heading), r(ride.speed), r(s.angle), (ride.cart ? 1 : 0) | (s.bird ? 2 : 0) | (s.out ? 4 : 0) | (ride.aboard || ride.walk ? 8 : 0) | (s.falling ? 16 : 0)]; };
+  const mine = () => { const s = game.status(), r = v => Math.round(v * 100) / 100; return [r(ride.x), r(ride.y), r(ride.z), r(ride.heading), r(s.fast ?? ride.speed), r(s.angle), (ride.cart ? 1 : 0) | (s.bird ? 2 : 0) | (s.out ? 4 : 0) | (ride.aboard || ride.walk ? 8 : 0) | (s.falling ? 16 : 0) | (s.wings ? 32 : 0) | (s.rotor ? 64 : 0)]; };
 
   // --- things that happen ---
   const tell = e => { if (mode === 'host') net.sure({ t: 'e', e }); else if (mode === 'join') net.sure({ t: 'e', e }); };
@@ -119,10 +119,10 @@ export function makeParty(game) {
     for (const o of others.values()) {
       const s = o.s; o.group.visible = !!s; if (!s) continue; o.age += dt; o.cool -= dt; const go = s.speed * Math.min(.3, o.age), cart = !!(s.flags & 1) && !(s.flags & 8), turn = Math.atan2(Math.sin(s.heading - o.heading), Math.cos(s.heading - o.heading));
       o.heading += turn * ease; o.x += (s.x - Math.sin(s.heading) * go - o.x) * ease; o.z += (s.z - Math.cos(s.heading) * go - o.z) * ease; o.y += (s.y - o.y) * ease; o.angle += (s.angle - o.angle) * ease; o.group.position.set(o.x, o.y, o.z); o.group.rotation.y = o.heading; o.lean.rotation.z = o.angle; o.lean.position.y = .58 * Math.sin(Math.abs(o.angle));
-      o.cart.group.visible = cart; o.foot.group.visible = !cart; o.board.visible = !cart && !(s.flags & 8); o.cart.pose(s.speed, turn, !!(s.flags & 2), Math.atan2(-((ride.x - o.x) * Math.cos(o.heading) - (ride.z - o.z) * Math.sin(o.heading)), -((ride.x - o.x) * Math.sin(o.heading) + (ride.z - o.z) * Math.cos(o.heading))), dt); o.foot.arm.rotation.x = s.flags & 2 ? 2.7 : .1;
+      o.cart.group.visible = cart; o.foot.group.visible = !cart; o.board.visible = !cart && !(s.flags & 8); const up = s.flags & 96; if (up && o.kind !== up) { o.kind = up; o.plane?.removeFromParent(); o.plane = game.plane(up === 64); o.lean.add(o.plane); } if (o.plane) o.plane.visible = !!up; if (up) o.cart.group.visible = o.foot.group.visible = o.board.visible = false; o.cart.pose(s.speed, turn, !!(s.flags & 2), Math.atan2(-((ride.x - o.x) * Math.cos(o.heading) - (ride.z - o.z) * Math.sin(o.heading)), -((ride.x - o.x) * Math.sin(o.heading) + (ride.z - o.z) * Math.cos(o.heading))), dt); o.foot.arm.rotation.x = s.flags & 2 ? 2.7 : .1;
       o.light.pulse.value = game.calm() ? 0 : Math.sin(t * 2.4 + o.id); o.light.aura.scale.set(cart ? 1.25 : .7, cart ? 1.5 : 1.3, cart ? 1.85 : .7); o.light.halo.scale.set(cart ? 1.7 : .9, 1, cart ? 2.1 : .9); o.tag.material.opacity = s.flags & 4 ? .45 : 1;
       // Ramming each other.
-      const dx = o.x - ride.x, dz = o.z - ride.z, d = Math.hypot(dx, dz); if (o.cool > 0 || d > 1.75 || Math.abs(o.y - ride.y) > 1 || s.flags & 28 || st.out || st.falling || ride.aboard || ride.walk) continue;
+      const dx = o.x - ride.x, dz = o.z - ride.z, d = Math.hypot(dx, dz); if (o.cool > 0 || d > 1.75 || Math.abs(o.y - ride.y) > 1 || s.flags & 124 || st.wings || st.out || st.falling || ride.aboard || ride.walk) continue;
       const px = vx + Math.sin(s.heading) * s.speed, pz = vz + Math.cos(s.heading) * s.speed, force = Math.hypot(px, pz); if (force < 2 || px * dx + pz * dz < 0) continue; o.cool = 1.5;
       const m = { t: 'ram', to: o.id, vx: .75 * px, vz: .75 * pz, force }; if (mode === 'host') { const to = [...slots].find(([, q]) => q.slot === o.id); if (to) net.to(to[0], { ...m, from: 0 }); } else net.sure(m); game.rammed({ vx: -.45 * px, vz: -.45 * pz, force: force * .6, by: '' });
     }

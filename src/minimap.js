@@ -19,7 +19,7 @@ function where(x, z, y = 0) {
   if (y > 2) return roof(x, z) ? 'on a roof' : 'in the air'; if (Math.abs(z) < 10 && Math.abs(x) < 410) return 'on the runway'; if (z > edge(x) + 2) return 'in the riverbed'; if (!paved(x, z)) return 'in the grass'; return z > -46 && z < -12 ? 'on the taxiway' : z < -46 ? 'in the hangar rows' : 'on the ramp';
 }
 
-/** world: { ride, me(): what you are up to, party, carts, truck, people, rc, pitts, santa, karen }. */
+/** world: { ride, me(): what you are up to, party, carts, truck, people, rc, pitts, stray, karen }. */
 export function makeMinimap(world, COLORS) {
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }, small = el('canvas'), big = el('canvas'), list = el('ul'), shut = el('button', { type: 'button', textContent: '✕', ariaLabel: 'Close the map' });
   const corner = el('button', { id: 'map', type: 'button', ariaLabel: 'Open the map' }, small), sheet = el('div', { id: 'map-sheet', hidden: true }, el('h2', { textContent: 'Who is doing what' }), shut, big, list); sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Airport map'); document.body.append(corner, sheet);
@@ -27,21 +27,23 @@ export function makeMinimap(world, COLORS) {
 
   /** Everybody: { x, z, a (which way, if it shows), color, size, name, doing, kind }. */
   function roll() {
-    const { ride, party, carts, truck, pete, people, rc, pitts, santa, karen } = world, all = [], add = (kind, name, x, z, color, size, doing, a) => all.push({ kind, name, x, z, color, size, doing, a }), crowd = { fine: 0, down: 0, scared: 0, rude: 0 };
+    const { ride, party, carts, truck, pete, people, rc, pitts, stray, karen } = world, all = [], add = (kind, name, x, z, color, size, doing, a) => all.push({ kind, name, x, z, color, size, doing, a }), crowd = { fine: 0, down: 0, scared: 0, rude: 0 };
     for (const p of people.list) { const k = p.fall ? 'down' : p.mood === 'rude' ? 'rude' : p.mood || p.leap >= 0 ? 'scared' : 'fine'; if (!p.rc) crowd[k]++; add('person', '', p.x, p.z, k === 'fine' ? '#ffe2b8' : k === 'down' ? '#ff4b3a' : '#ffb13a', 1.5); }
     carts.list.forEach((k, i) => { if (!k.off) add('cart', DRIVERS[i], k.x, k.z, k.crash?.fire ? '#ff6a1a' : '#ffffff', 3, k.crash ? k.crash.fire ? 'on fire' : 'upside down' : k === ride.aboard ? 'giving you a ride' : k.dazed > 0 ? 'seeing stars' : k.rude > 0 ? 'flipping you off' : `driving ${where(k.x, k.z)}`, k.heading); });
     add('truck', 'Blue pickup', truck.x, truck.z, '#3f74ff', 5, truck.speed < .2 ? 'waiting for somebody to move' : `crawling along at ${mph(truck.speed)} ${where(truck.x, truck.z)}`, truck.heading);
     add('pete', 'Pete', pete.x, pete.z, '#8fe04a', 4, pete.staring ? 'staring at you' : 'mowing the grass', pete.heading);
     rc.list.forEach((p, i) => { if (p.idle || !p.pilot) return; const g = p.group.position; add('plane', '', g.x, g.z, '#ff7ad9', 2); add('pilot', `RC pilot ${i + 1}`, p.pilot.x, p.pilot.z, '#ff7ad9', 2, p.pilot.fall ? 'flat on the pavement' : p.pilot.mood ? 'running from you' : 'flying an airplane over the runway'); });
     { const g = pitts.group.position; add('pitts', 'The Pitts', g.x, g.z, '#ff3b30', 4.5, pitts.busy ? 'coming for you' : `aerobatics at ${Math.max(0, Math.round(g.y * 3.28 / 10) * 10)} ft`); }
-    { add('santa', 'Santa', santa.x, santa.z, '#ff2a2a', 4.5, santa.rolling ? 'landing the wrong way' : 'in the wrong pattern, dropping presents', santa.heading); } if (karen.mode) add('karen', 'Airport management', karen.x, karen.z, '#ffa64d', 4, karen.mode === 'chase' ? 'looking for you' : 'giving a sobriety test');
+    { add('stray', 'Wrong Way', stray.x, stray.z, '#ffd23a', 4.5, stray.rolling ? 'landing without looking' : 'in the wrong pattern, dropping coolers', stray.heading); } if (karen.mode) add('karen', 'Airport management', karen.x, karen.z, '#ffa64d', 4, karen.mode === 'chase' ? 'looking for you' : 'giving a sobriety test');
     for (const o of party.others.values()) if (o.s) add('player', o.name, o.x, o.z, COLORS[o.id], 4.5, o.s.flags & 4 ? 'blacked out' : o.s.flags & 16 ? 'falling off a roof' : `${o.s.flags & 8 ? 'getting a ride' : Math.abs(o.s.speed) < .5 ? 'parked' : `${o.s.flags & 1 ? 'driving' : 'on the Onewheel'}, ${mph(o.s.speed)},`} ${where(o.x, o.z, o.y)}${o.s.flags & 2 ? ', finger up' : ''}`, o.heading);
+    for (const a of world.fleet?.list ?? []) if (!a.gone) add('parked', '', a.x, a.z, a.spec.heli ? '#ffd23c' : '#9fd0ff', 2, '', a.heading);
+    for (const b of world.blips?.() ?? []) add('job', b.name, b.x, b.z, b.target ? '#38d6ff' : b.done ? '#5a8a60' : '#ffb024', b.target ? 6 : 4.5);
     add('you', 'You', ride.x, ride.z, COLORS[Math.max(0, party.slot)], 5, world.me() || `${ride.cart ? 'driving' : 'on the Onewheel'}, ${mph(ride.speed)}, ${where(ride.x, ride.z, ride.y)}`, ride.heading); return { all, crowd };
   }
   function draw(canvas, all, cx, cz, scale, names) { // scale: pixels to the metre
     const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height, dot = Math.min(devicePixelRatio, 2); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#5b5a3a'; g.fillRect(0, 0, w, h); g.imageSmoothingEnabled = true; g.drawImage(base, w / 2 + (X0 - cx) * scale, h / 2 + (Z0 - cz) * scale, W * scale, H * scale); const labels = [];
     for (const p of all) {
-      const x = w / 2 + (p.x - cx) * scale, y = h / 2 + (p.z - cz) * scale, r = p.size * dot * (names ? 1 : .85); if (!names && p.kind === 'you') { /* always in the middle */ } else if (x < -9 || y < -9 || x > w + 9 || y > h + 9) { if (!['player', 'truck'].includes(p.kind)) continue; const k = Math.min((w / 2 - 6) / Math.abs(x - w / 2), (h / 2 - 6) / Math.abs(y - h / 2)); g.fillStyle = p.color; g.beginPath(); g.arc(w / 2 + (x - w / 2) * k, h / 2 + (y - h / 2) * k, 3 * dot, 0, 7); g.fill(); continue; } // which way to somebody off the edge
+      const x = w / 2 + (p.x - cx) * scale, y = h / 2 + (p.z - cz) * scale, r = p.size * dot * (names ? 1 : .85); if (!names && p.kind === 'you') { /* always in the middle */ } else if (x < -9 || y < -9 || x > w + 9 || y > h + 9) { if (!['player', 'truck'].includes(p.kind) && p.color !== '#38d6ff') continue; const k = Math.min((w / 2 - 6) / Math.abs(x - w / 2), (h / 2 - 6) / Math.abs(y - h / 2)); g.fillStyle = p.color; g.beginPath(); g.arc(w / 2 + (x - w / 2) * k, h / 2 + (y - h / 2) * k, 3 * dot, 0, 7); g.fill(); continue; } // which way to somebody off the edge
       g.save(); g.translate(x, y); g.fillStyle = p.color; g.strokeStyle = p.kind === 'you' ? '#fff' : '#000'; g.lineWidth = (p.kind === 'you' ? 1.8 : 1) * dot; if (p.kind === 'player' || p.kind === 'you') { g.shadowColor = p.color; g.shadowBlur = 8 * dot; }
       g.beginPath(); if (p.a !== undefined) { g.rotate(-p.a); g.moveTo(0, -1.5 * r); g.lineTo(r, r); g.lineTo(0, .5 * r); g.lineTo(-r, r); g.closePath(); } else g.arc(0, 0, r, 0, 7); g.fill(); g.shadowBlur = 0; if (p.size > 1.5) g.stroke(); g.restore(); if (names && p.name && !['cart', 'pilot'].includes(p.kind)) labels.push([p, x, y]);
     }
@@ -53,7 +55,7 @@ export function makeMinimap(world, COLORS) {
     if ((clock += dt) < .1) return; clock = 0; base ??= paper(); const { all, crowd } = roll(), dot = Math.min(devicePixelRatio, 2), { ride } = world;
     if (sheet.hidden) { fit(small, dot); draw(small, all, ride.x, ride.z, small.width / 230, false); return; }
     fit(big, dot); draw(big, all, (X0 + X1) / 2, (Z0 + Z1) / 2, Math.min(big.width / W, big.height / H), true);
-    const order = ['you', 'player', 'karen', 'truck', 'pete', 'pitts', 'santa', 'cart', 'pilot'], rows = all.filter(p => p.doing).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(p => [p.color, p.name, p.doing, p.kind]), odd = [[crowd.down, 'flat on their backs'], [crowd.scared, 'getting out of the way'], [crowd.rude, 'flipping you off']].filter(([n]) => n).map(([n, s]) => `, ${n} ${s}`).join(''); rows.push(['#ffe2b8', 'Everybody else', `${crowd.fine} standing around with a beer${odd}`, 'crowd']);
+    const order = ['you', 'player', 'karen', 'truck', 'pete', 'pitts', 'stray', 'cart', 'pilot'], rows = all.filter(p => p.doing).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(p => [p.color, p.name, p.doing, p.kind]), odd = [[crowd.down, 'flat on their backs'], [crowd.scared, 'getting out of the way'], [crowd.rude, 'flipping you off']].filter(([n]) => n).map(([n, s]) => `, ${n} ${s}`).join(''); rows.push(['#ffe2b8', 'Everybody else', `${crowd.fine} standing around with a beer${odd}`, 'crowd']);
     const now = JSON.stringify(rows); if (now === said) return; said = now; list.replaceChildren(...rows.map(([color, name, doing, kind]) => { const li = el('li', { className: kind }, el('b', { textContent: name }), ' ' + doing); li.style.setProperty('--c', color); return li; }));
   }
   return { update, show, roll, get open() { return !sheet.hidden; } };

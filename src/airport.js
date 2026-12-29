@@ -1,4 +1,4 @@
-// Everything standing up around the field: mountains, trees, hangars, the cafe and the Christmas lights.
+// Everything standing up around the field: mountains, trees, hangars, the cafe and the string lights.
 // Footprints are from the map; heights, doors and which ones are open are made up. Materials are drawn here, not scanned.
 import * as THREE from 'three';
 import { canGeometry } from './cans.js';
@@ -31,6 +31,8 @@ const frame = (x, z, a) => ({ x, z, c: Math.cos(a), s: Math.sin(a), a }), out = 
 export const SOLID = []; const grid = new Map(); // walls you cannot ride through, by 20 m square, since every can asks
 const solid = (f, x0, x1, z0, z1) => { const [x, z] = out(f, (x0 + x1) / 2, (z0 + z1) / 2), s = { x, z, c: f.c, s: f.s, w: Math.abs(x1 - x0) / 2, d: Math.abs(z1 - z0) / 2 }, r = Math.hypot(s.w, s.d) + 1;
   SOLID.push(s); for (let i = Math.floor((x - r) / 20); i <= Math.floor((x + r) / 20); i++) for (let j = Math.floor((z - r) / 20); j <= Math.floor((z + r) / 20); j++) { const k = i * 1000 + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); } };
+/** Something solid put there later: a place, a turn, and its corners in its own space. Returns how to take it away again. */
+export const block = (x, z, a, x0, x1, z0, z1) => { const had = SOLID.length; solid(frame(x, z, a), x0, x1, z0, z1); const s = SOLID[had]; return () => { SOLID.splice(SOLID.indexOf(s), 1); for (const list of grid.values()) { const i = list.indexOf(s); if (i >= 0) list.splice(i, 1); } }; };
 export const blocked = (x, z, r = 0) => z > edge(x) + 2.5 - r || (grid.get(Math.floor(x / 20) * 1000 + Math.floor(z / 20)) ?? []).some(s => { const a = x - s.x, b = z - s.z; return Math.abs(a * s.c - b * s.s) < s.w + r && Math.abs(a * s.s + b * s.c) < s.d + r; });
 const WALLS = FOOTPRINTS.concat(BUILDINGS).map(b => ({ b, x: b[0], z: b[1], c: Math.cos(b[2]), s: Math.sin(b[2]), w: b[3] / 2, d: b[4] / 2 }));
 const within = (x, z, r = 0, skip) => WALLS.some(k => { const a = x - k.x, e = z - k.z; return Math.abs(a * k.c + e * k.s) < k.w + r && Math.abs(-a * k.s + e * k.c) < k.d + r && k.b !== skip; });
@@ -64,17 +66,22 @@ export function roof(x, z) {
   return 0;
 }
 /** Just inside the door of each open hangar: [x, z, the way out]. */
-export const doorways = () => HANGARS.filter(h => h.open && h.deep > 5).map(h => [...out(h.f, 0, -2.1), h.f.a + Math.PI]);
+export const doorways = () => HANGARS.filter(h => h.open && h.deep > 5).map(h => [...out(h.f, (h.n % 2 ? 1 : -1) * Math.max(0, h.door - 1.9), -1.75), h.f.a + Math.PI]); // to one side: there is an airplane in the middle
+/** Open hangars, for parking in. The wide ones last. */
+export const bays = () => HANGARS.filter(h => h.open && h.deep > 7).map(h => ({ x: h.f.x, z: h.f.z, a: h.f.a + Math.PI, w: h.w, deep: h.deep, n: h.n })).sort((a, b) => a.w - b.w);
 /** On the ridge of a hangar, looking along it. */
 export function randomRoof(last) {
   const far = HANGARS.filter(h => !h.long && h.w > 4 && h.f.z > -170 && h.f.z < -40 && Math.abs(h.f.x) < 330 && Math.hypot(h.f.x - last[0], h.f.z - last[1]) > 60), { f, deep } = far[Math.floor(Math.random() * far.length)], [x, z] = out(f, 0, -deep / 2); return { x, z, heading: f.a + Math.PI };
 }
-/** Cans per square metre. */
+/** Cans per square metre. Mostly swept up against the hangars, a stray one here and there on the taxiways and the grass, and none on the
+ *  runway, where it is only just above nothing: nothing at all means a wall, and kicked cans bounce off those. */
 export function density(x, z) {
   if (Math.abs(z) > 230 || Math.abs(x) > 560 || blocked(x, z, .05)) return 0;
-  const patch = ss(noise(x / 9 + 50, z / 9 + 50), .3, .85), wall = Math.abs(z) > 40 && blocked(x, z, 1.4) ? 1.6 * patch : 0;
-  return .5 * ((Math.abs(z) < 9 ? .2 : paved(x, z) ? 1.1 : Math.abs(z) < 150 ? .25 : .05) * (.35 + 2.1 * patch) + wall);
+  if (Math.abs(z) < 13 && Math.abs(x) < 430) return 1e-9;
+  const patch = ss(noise(x / 9 + 50, z / 9 + 50), .3, .85), by = Math.abs(z) > 24 && z < edge(x) - 7 ? blocked(x, z, 1.3) ? 1 : blocked(x, z, 3.2) ? .3 : 0 : 0;
+  return CANS * (by * (.25 + 1.6 * patch) + (paved(x, z) ? .007 : .003));
 }
+const CANS = .5;
 
 /** Somewhere to start: usually outside a random hangar, sometimes out on the ramp or runway, facing open pavement.
  *  Keeps clear of the [x, z] places in avoid, and well away from last, where you started before. */
@@ -89,6 +96,11 @@ export function randomStart(avoid, last) {
   return { x: 30, z: -82.5, heading: Math.PI / 2 - .2 };
 }
 
+/** How high the mountains are, anywhere outside the field. */
+export function mountain(X, Z) {
+  const r = Math.hypot(X, Z) || 1, x = X / r, z = Z / r; if (r < 620) return -7; const north = ss(-z, -.1, .75), south = ss(z, .05, .7), east = ss(x, .3, 1); let n = 0, amp = 1, f = 1 / 1150; for (let o = 0; o < 6; o++) { n += amp * (1 - Math.abs(2 * noise(X * f + 31 * o, Z * f + 17 * o) - 1)); amp *= .4; f *= 2.05; } n /= 1.66;
+  const up = north * 480 * ss(r, 900, 3800) + south * 700 * ss(r, 1000, 3000) + east * 330 * ss(r, 1300, 4200) + 60 * ss(r, 2600, 5500); return up * (.3 + .75 * n ** 1.5) - 6 * (1 - ss(r, 750, 1100)) - 1;
+}
 class Build { // quads and triangles with uv in metres and a color, merged into one mesh
   pos = []; uv = []; col = []; c = new THREE.Color(); static at = frame(0, 0, 0); // where the next pieces go
   poly(points, color, uvs) {
@@ -123,11 +135,11 @@ export function makeAirport(scene, envMap, sun) {
   const wallM = standard({ map: dirt(.02, 4), normalMap: ridges, roughness: .55, metalness: .35 }), roofM = standard({ map: dirt(.55, 4), normalMap: ridges, roughness: .68, metalness: .3 });
   const plainM = standard({ roughness: .8 }), glassM = standard({ roughness: .12, metalness: .6, envMapIntensity: 1.6 }), inM = standard({ map: wallM.map, normalMap: ridges, roughness: .8, emissive: '#ff9a48', emissiveIntensity: .05 });
   const wall = new Build(), roof = new Build(), plain = new Build(), glass = new Build(), interior = new Build(), wash = new Build(), spill = new Build(), bulbs = [], signs = [];
-  const COLORS = ['#b9b49c', '#a9a68f', '#aaa9a0', '#b5a884', '#c9c3ae'], ROOFS = ['#b8643f', '#a8543a', '#c0a894', '#a65238', '#b8b0a4'], LIGHTS = ['#ff2a18', '#22ff48', '#2a62ff', '#ffae20', '#ff36c0'];
+  const COLORS = ['#b9b49c', '#a9a68f', '#aaa9a0', '#b5a884', '#c9c3ae'], ROOFS = ['#b8643f', '#a8543a', '#c0a894', '#a65238', '#b8b0a4'], LIGHTS = ['#ffc070', '#ffb860', '#ffca84', '#ffbc68', '#ffc47a'];
   const world = ([x, y, z]) => { const [X, Z] = out(Build.at, x, z); return [X, y, Z]; };
   const string = (a, b, sag = .12, gap = .42) => { a = world(a); b = world(b); const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / gap)); for (let i = 0; i <= n; i++) { const f = i / n; bulbs.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - sag * Math.abs(Math.sin(f * Math.PI * Math.round(n / 7))), a[2] + (b[2] - a[2]) * f]); } };
 
-  const TEXT = ['HO HO HANGAR', 'LAST CALL 4-22', 'TAILWHEEL & ALE', 'AFTER HOURS AERO', 'NO WAKE ZONE', 'SLEIGH MX & ANNUALS'];
+  const TEXT = ['HANGOVER HANGAR', 'LAST CALL 4-22', 'TAILWHEEL & ALE', 'AFTER HOURS AERO', 'NO WAKE ZONE', 'DUCT TAPE & ANNUALS'];
   const metal = '#8b8d8c', tube = (b, r0, r1, y0, y1, x, z, color, n = 10) => { for (let i = 0; i < n; i++) { const p = i / n * 6.2832, q = (i + 1) / n * 6.2832; b.poly([[x + r0 * Math.cos(q), y0, z + r0 * Math.sin(q)], [x + r0 * Math.cos(p), y0, z + r0 * Math.sin(p)], [x + r1 * Math.cos(p), y1, z + r1 * Math.sin(p)], [x + r1 * Math.cos(q), y1, z + r1 * Math.sin(q)]], color); } };
   for (const h of HANGARS) {
     const { f, open, w, deep, eave: E, peak: K, door: D } = h, T = E - .45, c = pick(COLORS), rc = new THREE.Color(h.roof).offsetHSL(0, .16, .04), jolly = rnd() < .45; Build.at = f;
@@ -206,12 +218,12 @@ export function makeAirport(scene, envMap, sun) {
   const glow = draw(256, 256, (g, w) => { const r = g.createRadialGradient(w / 2, 40, 4, w / 2, 40, 210); r.addColorStop(0, '#fff'); r.addColorStop(.25, '#777'); r.addColorStop(1, '#000'); g.fillStyle = r; g.fillRect(0, 0, w, w); });
   const spread = draw(256, 256, (g, w) => { const im = g.createImageData(w, w); for (let y = 0, i = 0; y < w; y++) for (let x = 0; x < w; x++, i += 4) { const v = 150 * (1 - y / w) ** 1.6 * ss(Math.min(x, w - x) / w, 0, .22); im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); });
   const add = map => new THREE.MeshBasicMaterial({ map, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
-  const night = [add(glow), add(spread)]; night[0].color.setScalar(.12); night[1].color.setScalar(.08); // lamps barely show in the sun wash.mesh(scene, night[0]); spill.mesh(scene, night[1]).renderOrder = -2;
+  const night = [add(glow), add(spread)]; night[0].color.setScalar(.12); night[1].color.setScalar(.08); /* lamps barely show in the sun */ wash.mesh(scene, night[0]); spill.mesh(scene, night[1]).renderOrder = -2;
 
   Build.at = frame(0, 0, 0);
-  // A Christmas tree of cans, three of them out on the ramp.
-  const TREES = [[-20, -43], [150, -93], [-300, -44]], canTree = (x, z, rows) => { const list = []; for (let r = 0; r < rows; r++) { const R = .036 * (rows - r) * .95, n = Math.max(1, Math.floor(2 * Math.PI * R / .068)); for (let i = 0; i < n; i++) { const a = (i + r / 2) / n * 2 * Math.PI; list.push([x + R * Math.cos(a), .061 + r * .122, z + R * Math.sin(a), a]); } for (let i = 0; i < n; i += 3) bulbs.push([x + (R + .04) * Math.cos(i / n * 6.283 + r), .1 + r * .122, z + (R + .04) * Math.sin(i / n * 6.283 + r), .5]); } return list; };
-  const stack = [...TREES.flatMap(([x, z]) => canTree(x, z, 24))]; for (const [x, z] of TREES) bulbs.push([x, 3.02, z, 3, '#ffd040']);
+  // Somebody stacked them. Three pyramids of cans, out on the ramp.
+  const PILES = [[-20, -43], [150, -93], [-300, -44]], pyramid = (x, z, rows) => { const list = []; for (let r = 0; r < rows; r++) { const n = 2 * (rows - r) - 1; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) list.push([x + (i - (n - 1) / 2) * .069, .061 + r * .122, z + (j - (n - 1) / 2) * .069, i * 2.4 + j * 1.7 + r]); } return list; };
+  const stack = PILES.flatMap(([x, z]) => pyramid(x, z, 10));
 
   // Small lights: a bulb each, and a soft halo that also carries them at a distance.
   const pts = bulbs.map((b, i) => ({ p: b, c: new THREE.Color(b[4] ?? LIGHTS[i % 5]) }));
@@ -223,9 +235,8 @@ export function makeAirport(scene, envMap, sun) {
 
   // Mountains: a ring of ridges, high to the south and north, open to the west where the sun goes down.
   { const A = LITE ? 240 : 400, B = LITE ? 48 : 70, pos = [], col = [], index = [], c = new THREE.Color(), brush = new THREE.Color('#3e3a26'), bare = new THREE.Color('#a07a50'), dry = new THREE.Color('#6e5a36');
-    for (let i = 0; i <= A; i++) { const a = i / A * 2 * Math.PI, x = Math.cos(a), z = Math.sin(a), north = ss(-z, -.1, .75), south = ss(z, .05, .7), east = ss(x, .3, 1);
-      for (let j = 0; j <= B; j++) { const r = 620 * (13 ** (j / B)), X = r * x, Z = r * z; let n = 0, amp = 1, f = 1 / 1150; for (let o = 0; o < 6; o++) { n += amp * (1 - Math.abs(2 * noise(X * f + 31 * o, Z * f + 17 * o) - 1)); amp *= .4; f *= 2.05; } n /= 1.66;
-        const up = north * 480 * ss(r, 900, 3800) + south * 700 * ss(r, 1000, 3000) + east * 330 * ss(r, 1300, 4200) + 60 * ss(r, 2600, 5500), y = up * (.3 + .75 * n ** 1.5) - 6 * (1 - ss(r, 750, 1100)) - 1;
+    for (let i = 0; i <= A; i++) { const a = i / A * 2 * Math.PI, x = Math.cos(a), z = Math.sin(a);
+      for (let j = 0; j <= B; j++) { const r = 620 * (13 ** (j / B)), X = r * x, Z = r * z, y = mountain(X, Z);
         pos.push(X, y, Z); const t = noise(X / 60, Z / 60) * .5 + noise(X / 19, Z / 19) * .3 + noise(X / 230, Z / 230) * .4; c.copy(brush).lerp(dry, ss(t, .45, .75)).lerp(bare, .8 * ss(t, .72, .9)); col.push(c.r, c.g, c.b);
         if (i && j) { const k = i * (B + 1) + j, q = B + 1; index.push(k, k - 1, k - q - 1, k, k - q - 1, k - q); } } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals();
@@ -259,13 +270,14 @@ export function makeAirport(scene, envMap, sun) {
       list.forEach(([x, z], i) => { const t = noise(x / 9, z / 5); o.position.set(x, 0, z); o.rotation.y = 7 * rnd(); o.scale.set(1.3, .07 + .1 * rnd() + .07 * t, 1.3); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.copy(pick(greens)).lerp(dry, .55 * ss(t, .5, .9))); });
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, 0, z), 22); m.receiveShadow = true; m.visible = false; scene.add(m); lawns.push({ x, z, m }); } }
 
-  // Windsock with lights wound up the pole.
-  { const m = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 6, 10), plainM.clone()); m.material.vertexColors = false; m.position.set(300, 3, 30); const s = new THREE.Mesh(new THREE.CylinderGeometry(.18, .42, 3, 14, 4, true), new THREE.MeshStandardMaterial({ color: '#f0641a', side: THREE.DoubleSide, roughness: .8 })); s.rotation.z = Math.PI / 2 + .35; s.position.set(298.5, 5.4, 30); scene.add(m, s); }
+  // Windsock with lights wound up the pole. The wind is the real one.
+  let sock;
+  { const m = new THREE.Mesh(new THREE.CylinderGeometry(.05, .07, 6, 10), plainM.clone()); m.material.vertexColors = false; m.position.set(300, 3, 30); sock = new THREE.Group(); const s = new THREE.Mesh(new THREE.CylinderGeometry(.18, .42, 3, 14, 4, true).translate(0, 1.5, 0), new THREE.MeshStandardMaterial({ color: '#f0641a', side: THREE.DoubleSide, roughness: .8 })); s.name = 'sock'; sock.add(s); sock.position.set(300, 5.8, 30); scene.add(m, sock); }
 
   const open = HANGARS.filter(h => h.open);
 
   const lamps = Array.from({ length: LITE ? 1 : 3 }, () => { const l = new THREE.PointLight('#ffb066', 30, 30, 1.7); scene.add(l); return l; }), mid = open.map(h => out(h.f, 0, -4));
-  return { stack, props: TREES, update(x, z) { // the real lights go to the nearest open hangars
+  return { stack, props: PILES, blow(wind, t) { const v = wind.length(); sock.rotation.y = Math.atan2(-wind.z, wind.x) + .06 * Math.sin(t * 1.7); sock.children[0].rotation.z = -Math.PI / 2 - (1 - Math.min(1, v / 8)) * 1.35 - .05 * Math.sin(t * 5) * Math.min(1, v / 3); }, update(x, z) { // the real lights go to the nearest open hangars
     for (const l of lawns) l.m.visible = Math.hypot(l.x - x, l.z - z) < SEE;
     const best = [...mid].sort((a, b) => (a[0] - x) ** 2 + (a[1] - z) ** 2 - (b[0] - x) ** 2 - (b[1] - z) ** 2); lamps.forEach((l, i) => l.position.set(best[i][0], 3.4, best[i][1])); } };
 }

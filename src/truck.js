@@ -40,8 +40,6 @@ function model(envMap) {
   chrome.add(soft(.95, .26, .2, .05), '#dde1e4', 0, .78, -3.0); dark.add(soft(2.02, .12, .24, .04), BLACK, 0, .95, -2.94); for (const x of [-.74, .74]) dark.add(soft(.56, .3, .24, .06), '#8b9096', x, .76, -2.92); dark.add(soft(1.8, .12, .2, .04), BLACK, 0, .58, -2.86); dark.add(new THREE.BoxGeometry(.4, .1, .04), '#0b0c0d', 0, .79, -3.095);
   for (const x of [-1, 1]) { lamps.add(soft(.36, .23, .12, .04), '#e8e6dc', x * .79, 1.15, -2.84); lamps.add(soft(.1, .07, .1, .02), '#ff8a1a', x * .91, 1.15, -2.875); lamps.add(soft(.13, .42, .06, .02), '#d01410', x * .9, 1.2, 3.03); }
   chrome.add(soft(1.9, .2, .2, .05), '#d5d9dc', 0, .82, 3.06); dark.add(new THREE.BoxGeometry(1.6, .012, .012), '#08143a', 0, .98, 3.05); dark.add(soft(.26, .08, .04, .015), BLACK, 0, 1.36, 3.05); limb(dark, [.75, 1.45, -1.5], [.75, 2.05, -1.42], .005, BLACK);
-  // Christmas: a wreath tied to the grille.
-  for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; dark.add(ball, i % 3 ? '#1c5a2a' : '#246b33', .15 * Math.cos(a), 1.26 + .15 * Math.sin(a), -3.02, 0, 0, 0, .045); if (i % 4 === 0) dark.add(ball, '#d01c1c', .15 * Math.cos(a), 1.26 + .15 * Math.sin(a), -3.065, 0, 0, 0, .02); } for (const s of [-1, 1]) dark.add(ball, '#c4161a', s * .055, 1.11, -3.06, 0, 0, s * .5, .06, .032, .025);
   // An elbow out of the window, and what it is holding.
   limb(dark, [-.76, 1.62, -.2], [-1.04, 1.59, -.42], .055, '#7d2020'); limb(dark, [-1.04, 1.59, -.42], [-1.0, 1.74, -.64], .045, '#7d2020'); dark.add(ball, '#c98d6c', -1.0, 1.79, -.68, 0, 0, 0, .05); chrome.add(tube(.033, .122), '#e8ecef', -1.0, 1.84, -.72);
   const own = (m, o) => { const mesh = new THREE.Mesh(m.done(), o); mesh.castShadow = mesh.receiveShadow = true; body.add(mesh); };

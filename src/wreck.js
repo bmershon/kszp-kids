@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { blocked, roof } from './airport.js';
 import { ball, COAT, limb, Merge, SKIN, soft } from './carts.js';
 import { LITE, physical } from './quality.js';
+import { chest, head as face } from './shapes.js';
 
+const PUFFS = { 3: [.5, .38, .24, .34], 4: [.62, .6, .58, .3], 5: [6, 3, .7, 1], 6: [.85, .09, .12, .75] }; // dust, tire smoke, sparks, retardant: color and how thick
 const H = 1 / 120, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), rand = (a, b) => a + Math.random() * (b - a);
 export const HARD = 9.5; // metres per second between you: enough for a fire
 
@@ -36,18 +38,17 @@ const bones = at => [[HEAD, SL], [HEAD, SR], [HEAD, HL], [HEAD, HR], [SL, SR], [
 const LIMBS = [[SL, EL, .058, 0], [SR, ER, .058, 0], [EL, WL, .05, 1], [ER, WR, .05, 1], [HL, KL, .078, 2], [HR, KR, .078, 2], [KL, FL, .062, 3], [KR, FR, .062, 3]]; // from, to, thickness, and what is on the end
 
 const shapes = new Map();
-function parts({ santa = false, coat = COAT(santa), legs = santa ? '#a31418' : '#3a4a66', skin = SKIN }, at) {
-  const key = [santa, coat, legs, skin, at === SEAT].join(); if (shapes.has(key)) return shapes.get(key); const fat = santa ? 1.25 : 1, t = new Merge(), h = new Merge();
-  t.add(ball, coat, 0, -.2, 0, 0, 0, 0, .2 * fat, .34, .165 * fat).add(ball, legs, 0, -.42, 0, 0, 0, 0, .17, .11, .14); if (santa) t.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', 0, -.33, 0, Math.PI / 2, 0, 0, 1, .85, 1).add(soft(.08, .07, .03, .008), '#d9b440', 0, -.33, -.21); else t.add(new THREE.TorusGeometry(.1, .045, 8, 18), '#d8c9a8', 0, .06, 0, Math.PI / 2);
-  h.add(ball, skin, 0, 0, -.02, 0, 0, 0, .1, .125, .112).add(ball, skin, 0, -.01, -.135, 0, 0, 0, .02).add(new THREE.CylinderGeometry(.045, .045, .12, 10), skin, 0, -.14, 0); if (santa) h.add(ball, '#eeeae0', 0, -.09, -.07, .3, 0, 0, .1, .13, .085); else h.add(soft(.19, .045, .03, .01), '#0c0c0e', 0, .025, -.115);
-  h.add(new THREE.TorusGeometry(.1, .032, 8, 20), '#f0ece4', 0, .08, 0, Math.PI / 2 + .1).add(new THREE.ConeGeometry(.105, .28, 16), '#c0181c', .02, .2, .04, .5, 0, -.25).add(ball, '#f6f2ea', .09, .3, .13, 0, 0, 0, .042);
+function parts({ big = false, coat = COAT(big), legs = big ? '#8a7a5c' : '#3a4a66', skin = SKIN }, at) {
+  const key = [big, coat, legs, skin, at === SEAT].join(); if (shapes.has(key)) return shapes.get(key); const fat = big ? 1.25 : 1, t = new Merge(), h = new Merge();
+  t.add(chest, coat, 0, -.2, 0, 0, 0, 0, .2 * fat, .34, .165 * fat).add(ball, legs, 0, -.42, 0, 0, 0, 0, .17, .11, .14); if (big) t.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', 0, -.33, 0, Math.PI / 2, 0, 0, 1, .85, 1).add(soft(.08, .07, .03, .008), '#d9b440', 0, -.33, -.21); else t.add(new THREE.TorusGeometry(.1, .045, 8, 18), '#d8c9a8', 0, .06, 0, Math.PI / 2);
+  face(h, { skin, big, coat }, 0, 0, -.02);
   const out = { torso: t.done(), head: h.done(), limbs: LIMBS.map(([a, b, r, end]) => { const m = new Merge(), l = between(a, b, at); limb(m, [0, 0, 0], [0, -l, 0], r, end < 2 ? coat : legs); if (end === 1) m.add(ball, skin, 0, -l - .03, 0, 0, 0, 0, .048); if (end === 3) m.add(soft(.11, .1, .26, .03), '#1a1512', 0, -l - .06, -.06); return m.done(); }) };
   shapes.set(key, out); return out;
 }
 
 const X = V(), Y = V(), Z = V(), a = V(), b = V(), right = V(), up = V(), mid = V(), dir = V(), basis = new THREE.Matrix4();
 const pose = (m, at, x, y) => { Z.crossVectors(x, y).normalize(); X.crossVectors(y, Z).normalize(); m.quaternion.setFromRotationMatrix(basis.makeBasis(X, Y.copy(y).normalize(), Z)); m.position.copy(at); };
-/** A loose person. look: { santa, coat, legs, skin }; at: where the joints start, SEAT or FEET. */
+/** A loose person. look: { big, coat, legs, skin }; at: where the joints start, SEAT or FEET. */
 export function makeDoll(scene, material, look, at) {
   const shape = parts(look, at), rods = bones(at), group = new THREE.Group(), mesh = g => { const m = new THREE.Mesh(g, material); m.castShadow = true; m.frustumCulled = false; group.add(m); return m; }; group.visible = false; scene.add(group);
   const torso = mesh(shape.torso), head = mesh(shape.head), limbs = shape.limbs.map(mesh), points = at.map((_, i) => ({ p: V(), q: V(), r: i === HEAD ? .12 : i < 5 ? .13 : .06, w: i === HEAD ? .8 : i < 5 ? .5 : 1.4 })), P = points.map(o => o.p);
@@ -80,10 +81,10 @@ export function makeFall(scene, material) {
   const points = BOX.map(([, y]) => ({ p: V(), q: V(), r: .03, w: y ? 1.5 : .55 })); let doll = null, left = 0, still = null, hands = null;
   const reach = (t, k) => [[EL, WL, -1], [ER, WR, 1]].forEach(([e, w, side]) => { // grabbing at the air, where you can see it
     for (const [i, x, y, z] of [[w, .2 + .1 * Math.sin(t * 13 + side), -.13 + .13 * Math.sin(t * 17 + 2 * side), -.44], [e, .3, -.3, -.22]]) { const o = doll.points[i]; a.set(side * x, y, z).applyQuaternion(doll.head.quaternion).add(doll.points[HEAD].p).sub(o.p).multiplyScalar(k); o.p.add(a); o.q.add(a); } });
-  return { on: false, t: 0, hit: 0,
+  return { on: false, t: 0, hit: 0, seen: false, get hips() { return doll.points[HL].p; }, // seen: from outside, so you have a head
     /** group: your cart. Going this fast, over the nose. */
     begin(group, heading, speed) {
-      doll ??= makeDoll(scene, material, { coat: '#8f1d20', legs: '#2d57a4' }, SEAT); hands ??= [-1, 1].map(side => { const h = openHand(new THREE.MeshStandardMaterial({ color: '#c98d6c', roughness: .6 }), side); doll.group.add(h); return h; }); doll.head.visible = doll.torso.visible = false; Object.assign(this, { on: true, t: 0, hit: 0 }); left = 0; group.updateMatrixWorld(true);
+      doll ??= makeDoll(scene, material, { coat: '#8f1d20', legs: '#2d57a4' }, SEAT); hands ??= [-1, 1].map(side => { const h = openHand(new THREE.MeshStandardMaterial({ color: '#c98d6c', roughness: .6 }), side); doll.group.add(h); return h; }); doll.head.visible = doll.torso.visible = !!this.seen; Object.assign(this, { on: true, t: 0, hit: 0 }); left = 0; group.updateMatrixWorld(true);
       const fx = -Math.sin(heading), fz = -Math.cos(heading), v = Math.max(3.5, speed), side = rand(-.7, .7); still = group.quaternion.clone();
       BOX.forEach(([x, y, z], i) => { const o = points[i]; o.p.set(x, y, z).applyMatrix4(group.matrixWorld); o.floor = 0; a.copy(o.p).sub(group.position); a.y -= .8; b.set(fz * 1.9 + fx * side, side * .5, -fx * 1.9 + fz * side).cross(a); o.q.set(o.p.x - (fx * v + b.x) * H, o.p.y - (.4 + b.y) * H, o.p.z - (fz * v + b.z) * H); });
       doll.launch((x, y, z, out) => out.set(x - .27, .78 + y, .22 + z).applyMatrix4(group.matrixWorld), fx * (v + 2.4), 2, fz * (v + 2.4), [fz * 2.3, side, -fx * 2.3]); doll.draw();
@@ -100,6 +101,20 @@ export function makeFall(scene, material) {
     end() { this.on = false; if (doll) doll.group.visible = false; } };
 }
 
+/** You, coming off whatever you were on, any way up. The same body as the one that falls off roofs. */
+export function makeSpill(scene, material, colors = { coat: '#8f1d20', legs: '#2d57a4' }) {
+  let doll = null, left = 0; const S = { on: false, t: 0, seen: true, still: 0, get hips() { return doll.points[HL].p; },
+    /** From x, y, z facing heading, at this speed. sitting: out of a cart. */
+    begin(x, y, z, heading, vx, vy, vz, sitting) {
+      doll ??= makeDoll(scene, material, colors, FEET); const c = Math.cos(heading), s = Math.sin(heading); Object.assign(S, { on: true, t: 0, still: 0 }); left = 0; doll.head.visible = doll.torso.visible = S.seen;
+      doll.launch((a, b, d, out) => out.set(x + a * c + d * s, y + b + (sitting ? .1 : .15), z - a * s + d * c), vx, vy, vz, [vz * .55 + rand(-1, 1), rand(-2, 2), -vx * .55 + rand(-1, 1)]); doll.draw();
+    },
+    step(dt) { S.t += dt; left = Math.min(.1, left + dt); while (left >= H) { left -= H; doll.step(); } doll.head.visible = doll.torso.visible = S.seen; doll.draw(); S.still = doll.fast < .7 ? S.still + dt : 0; },
+    eye(camera) { camera.quaternion.copy(doll.head.quaternion); camera.position.set(0, .03, -.09).applyQuaternion(camera.quaternion).add(doll.points[HEAD].p); camera.position.y = Math.max(.12, camera.position.y); },
+    end() { S.on = false; if (doll) doll.group.visible = false; } };
+  return S;
+}
+
 /** paint: what carts and people are made of. */
 export function makeWrecks(scene, envMap, paint) {
   const sooty = paint.clone(); sooty.color.set('#40372f'); sooty.roughness = .95; sooty.clearcoat = 0;
@@ -112,7 +127,7 @@ export function makeWrecks(scene, envMap, paint) {
   function spill(x, z, size) { const s = puddles[nextPuddle++ % puddles.length]; s.age = 0; s.size = size; s.m.position.x = x; s.m.position.z = z; s.m.rotation.y = Math.random() * 6.283; s.m.visible = true; }
 
   // Flames, smoke and flying beer: one cloud of dots. Flames add light, smoke covers, beer does a bit of both.
-  const N = LITE ? 220 : 480, at = new Float32Array(3 * N), color = new Float32Array(4 * N), size = new Float32Array(N), bits = Array.from({ length: N }, () => ({ life: 0 })), geometry = new THREE.BufferGeometry(); let nextBit = 0, burning = 0;
+  const N = LITE ? 320 : 1100, at = new Float32Array(3 * N), color = new Float32Array(4 * N), size = new Float32Array(N), bits = Array.from({ length: N }, () => ({ life: 0 })), geometry = new THREE.BufferGeometry(); let nextBit = 0, burning = 0;
   for (const [k, v, n] of [['position', at, 3], ['tint', color, 4], ['size', size, 1]]) geometry.setAttribute(k, new THREE.BufferAttribute(v, n).setUsage(THREE.DynamicDrawUsage));
   const cloud = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms: { tall: { value: 700 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: 'attribute vec4 tint; attribute float size; uniform float tall; varying vec4 c; void main() { c = tint; vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = size * projectionMatrix[1][1] * tall * .5 / max(.3, -v.z); }',
@@ -182,11 +197,12 @@ export function makeWrecks(scene, envMap, paint) {
       if (o.life <= 0) { size[i] = 0; return; } o.life -= dt; const f = Math.max(0, o.life / o.all), j = 4 * i; any = true; if (o.kind === 2) { o.vy -= 9.8 * dt; if (o.y < .03) { o.life = 0; } } o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; at[3 * i] = o.x; at[3 * i + 1] = o.y; at[3 * i + 2] = o.z;
       if (o.kind === 0) { size[i] = o.s * (.35 + .65 * f); color[j] = 1.5 * f; color[j + 1] = .62 * f * f; color[j + 2] = .1 * f ** 4; color[j + 3] = .25 * f; }
       else if (o.kind === 1) { const q = .5 * f * Math.min(1, 5 * (1 - f)); size[i] = o.s * (2.2 - 1.4 * f); color[j] = color[j + 1] = color[j + 2] = .035 * q; color[j + 3] = q; }
+      else if (o.kind >= 3) { const c = PUFFS[o.kind], q = c[3] * f * Math.min(1, 6 * (1 - f)); if (o.kind === 6) { o.vy -= 9.8 * dt; if (o.y < .04 && o.vy < 0) o.life = 0; } else if (o.kind === 5) { o.vy -= 7 * dt; if (o.y < .02) o.vy *= -.4; } else { o.vx *= Math.exp(-1.6 * dt); o.vz *= Math.exp(-1.6 * dt); } size[i] = o.kind === 5 ? o.s : o.s * (2.4 - 1.5 * f); color[j] = c[0] * q; color[j + 1] = c[1] * q; color[j + 2] = c[2] * q; color[j + 3] = o.kind === 5 ? 0 : q; }
       else { size[i] = o.s; color[j] = .95; color[j + 1] = .72; color[j + 2] = .3; color[j + 3] = .85; }
     }); cloud.visible = any; if (any) for (const k of ['position', 'tint', 'size']) geometry.attributes[k].needsUpdate = true;
     if (glow) glow.intensity += ((burning ? 26 + 14 * Math.random() : 0) - glow.intensity) * Math.min(1, 10 * dt); burning = 0;
     for (const s of puddles) if (s.m.visible) { s.age += dt; const g = s.size * (1 - .75 * Math.exp(-3 * s.age)); s.m.scale.set(g, 1, g); s.m.material.opacity = Math.min(1, Math.max(0, (40 - s.age) / 12)); if (s.age > 40) s.m.visible = false; }
     for (const k of list) if (k.sooty > 0 && (k.sooty -= dt) <= 0 && !k.crash?.fire) for (const m of k.sheet) m.material = paint;
   }
-  return { begin, step, update, splash };
+  return { begin, step, update, splash, puff, /** Put one out. */ douse(k) { const w = k.crash; if (!w?.fire) return false; w.fire = false; return true; } };
 }

@@ -1,9 +1,9 @@
 {
   "name": "kszp-kids",
-  "version": "1.4.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "A Christmas Onewheel ride through a can-littered Santa Paula Airport at dusk, in three.js",
+  "description": "Golf carts, a Onewheel and borrowed airplanes at a can-littered Santa Paula Airport, in three.js",
   "scripts": {
     "start": "node serve.mjs"
   }

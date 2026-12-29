@@ -2,7 +2,9 @@
 // You stand sideways, left foot forward, so your toes point to +x and your head is turned along -z.
 import * as THREE from 'three';
 import { canGeometry } from './cans.js';
+import { Merge } from './carts.js';
 import { LITE, physical as material } from './quality.js';
+import { head as headOn } from './shapes.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TIRE = .145, DECK = .192, STANCE = .235;
 const THIGH = .455, SHIN = .435, HOLD = .75; // HOLD: how far your right hand turns to take a can
@@ -221,10 +223,9 @@ export function makeRider(envMap, canMaterial, cart) {
   for (const c of hand.children) if (c !== beer && c !== tin) grip.add(c.clone()); // a hand for the steering wheel
   // Your right hand round the beer from the cup holder: the same hand, mirrored, with a can that is not.
   const hand3 = new THREE.Group(), mirrored = new THREE.Group(), cold = add(hand3, canGeometry(0), canMaterial, 0, -.03, 0); mirrored.scale.x = -1; for (const c of grip.children) mirrored.add(c.clone()); hand3.add(mirrored); group.add(hand3); hand3.visible = false; cold.rotation.y = -.35 - HOLD;
-  // Waking up in a Santa suit: red all over, white fur at the wrists.
-  const furry = physical({ color: '#f3efe6', roughness: 1 }), cuffs = []; for (const g of [hand, grip, mirrored]) cuffs.push(add(g, new THREE.TorusGeometry(.034, .017, 10, 24), furry, -.005, -.034, .088)); cuffs.push(add(hand2, new THREE.TorusGeometry(.034, .017, 10, 24).rotateX(Math.PI / 2), furry, 0, -.062, .004)); for (const c of cuffs) c.visible = false;
+  // Waking up in somebody's orange coveralls.
   let felt = null; const plain = [plaid.map, denim.map];
-  function dress(santa) { felt ??= texture(128, [5, 5], true, () => { const v = .8 + .3 * grit(); return [168 * v, 18 * v, 22 * v]; }); plaid.map = santa ? felt : plain[0]; denim.map = santa ? felt : plain[1]; for (const c of cuffs) c.visible = santa; }
+  function dress(odd) { felt ??= texture(128, [5, 5], true, () => { const v = .8 + .3 * grit(); return [196 * v, 112 * v, 40 * v]; }); plaid.map = odd ? felt : plain[0]; denim.map = odd ? felt : plain[1]; }
   const wrist = V(), elbow = V(), shoulder = V();
   const sleeve = { cos: [], sin: [], fold: [], r: [] }; for (let j = 0; j <= 24; j++) { const a = (j % 24) / 24 * 2 * Math.PI; sleeve.cos.push(Math.cos(a)); sleeve.sin.push(Math.sin(a)); }
   for (let i = 0; i < 44; i++) for (let j = 0; j <= 24; j++) { const v = i / 43, f = .004 * Math.sin(v * 46 + 1.5 * sleeve.sin[j] + 3 * noise(v * 5, 3)) * (v > .92 ? .2 : 1); sleeve.fold.push(f); sleeve.r.push((.062 - .024 * v + f + (v > .93 ? .004 : 0)) * Math.min(1, v * 9)); }
@@ -245,6 +246,19 @@ export function makeRider(envMap, canMaterial, cart) {
   ghost(new THREE.CapsuleGeometry(.15, .24, 6, 16), 0, .42, 0); ghost(new THREE.SphereGeometry(.11, 16, 12), 0, .81, 0);
   ghost(new THREE.CapsuleGeometry(.045, .5, 4, 10), 0, .35, .3).rotation.x = -.45;
 
+  // --- the rest of you, for the camera behind: a back, shoulders, and a cap ---
+  const trunk = skin(LITE ? 14 : 24, 28, plaid), noggin = new THREE.Group(), looks = headOn(new Merge(), { coat: '#8f1d20' }).done(); add(noggin, looks, physical({ vertexColors: true, roughness: .68 })); trunk.visible = noggin.visible = false; group.add(trunk, noggin);
+  const build = [[0, .158, .118], [.2, .145, .108], [.5, .178, .122], [.74, .212, .122], [.87, .196, .1], [.95, .095, .07], [1, .055, .055]], neck = V(), hips = V(); let seen = false;
+  function poseTrunk(yaw0, yaw1) {
+    const p = trunk.geometry.attributes.position.array, col = trunk.geometry.attributes.color.array, rows = LITE ? 14 : 24;
+    for (let i = 0, k = 0; i < rows; i++) { const v = i / (rows - 1), [w, d] = lerp(build, v), y = yaw0 + (yaw1 - yaw0) * THREE.MathUtils.smoothstep(v, .05, .8), c = Math.cos(y), s = Math.sin(y); P.lerpVectors(hips, neck, v); P.y += .012 * Math.sin(Math.PI * v);
+      for (let j = 0; j <= 28; j++, k++) { const a = (j % 28) / 28 * 2 * Math.PI, f = .006 * Math.sin(v * 21 + 2.4 * Math.sin(a + 1) + 4 * noise(v * 4, Math.sin(a) + 3)) * (1 - v), x = (w + f) * Math.cos(a), z = (d + f) * Math.sin(a), o = 3 * k; p[o] = P.x + x * c - z * s; p[o + 1] = P.y; p[o + 2] = P.z - x * s - z * c; col[o] = col[o + 1] = col[o + 2] = .85 + 30 * f; } }
+    trunk.finish();
+  }
+  /** Shoulders for a chest turned this way: side -1 is the left. */
+  const joint = (side, yaw) => shoulder.set(neck.x + side * .185 * Math.cos(yaw), neck.y - .105, neck.z - side * .185 * Math.sin(yaw));
+  const bent = (arm, down = .14, wide = 0) => { elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= down; elbow.x += wide; poseArm(arm); };
+
   // Contact shadow: dark right under the tire, soft under the board.
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
   for (const [r, k] of [[64, .5], [26, .75]]) { const f = g.createRadialGradient(64, 64, 0, 64, 64, r); f.addColorStop(0, `rgba(8,6,10,${k})`); f.addColorStop(1, 'rgba(8,6,10,0)'); g.fillStyle = f; g.fillRect(0, 0, 128, 128); }
@@ -253,7 +267,8 @@ export function makeRider(envMap, canMaterial, cart) {
 
   const hip = V(), knee = V(), ankle = V(), pole = V(), axis = V(), eye = V();
   /** Pose for this moment. Returns where your eyes are, in the rider's own space. */
-  function update({ speed, lean, roll, jolt = 0, sip = 0, flip = 0, narrow = 1, beer: drinking = -1, cart: driving = false, aboard = null, walk = null }, t, dt) {
+  function update({ speed, lean, roll, jolt = 0, sip = 0, flip = 0, narrow = 1, beer: drinking = -1, cart: driving = false, aboard = null, walk = null, foot = null, chase = false, glance = 0 }, t, dt) {
+    seen = chase; trunk.visible = noggin.visible = chase && !walk; if (chase) noggin.rotation.set(0, THREE.MathUtils.clamp(glance, -1.1, 1.1), 0); if (foot) return afoot(foot, { sip, flip, narrow }, t);
     driving ||= !!walk; seated = driving; for (const c of cart.group.children) if (!pedals.includes(c)) c.visible = !aboard && !walk;
     board.visible = beer.visible = under.visible = !driving; cart.group.visible = tin.visible = driving; hand3.visible = driving && drinking >= 0; grip.visible = driving && flip < .01 && !hand3.visible; pouch.visible = false;
     if (walk) return stroll(walk, t);
@@ -275,7 +290,7 @@ export function makeRider(envMap, canMaterial, cart) {
       knee.copy(hip).addScaledVector(axis, along).addScaledVector(pole, out);
       ankle.y -= .018; poseLeg(leg, hip, knee, ankle);
     });
-    eye.set(body.position.x + .2, body.position.y + .72, body.position.z + .1);
+    eye.set(body.position.x + .2, body.position.y + .72, body.position.z + .1); if (chase) return posed({ roll, lean, sip, flip, jolt }, t);
     hand.position.set(eye.x - .27 - .03 * roll, eye.y - .44 + .012 * Math.sin(t * 2.3) + .03 * jolt, eye.z - .4 + .03 * lean).lerp(d.set(eye.x - .015, eye.y - .13, eye.z - .125), sip);
     hand.rotation.set(1.15 * sip + .12 * lean, -.95 + .3 * sip, .22 * roll + .1 * Math.sin(t * 1.1) * (1 - sip) + .15 * jolt);
     wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); shoulder.set(eye.x - .24, eye.y - .3, eye.z + .12); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x -= .1; poseArm(arm);
@@ -285,6 +300,22 @@ export function makeRider(envMap, canMaterial, cart) {
       wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); shoulder.set(eye.x + .24, eye.y - .42, eye.z + .14); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .24; elbow.x += .08; poseArm(arm2);
     }
     return eye;
+  }
+  /** On the board, seen from behind: side on, one arm out in front with the beer in it, the other out behind for luck. */
+  function posed({ roll, lean, sip, flip, jolt }, t) {
+    const yaw = -.8 + .25 * roll; hips.copy(body.position); neck.set(hips.x + .05 - .1 * roll, hips.y + .47, hips.z - .07 - .05 * lean); poseTrunk(-1.45, yaw); noggin.position.set(neck.x + .01, neck.y + .2, neck.z - .025); noggin.rotation.x = -.08; noggin.rotation.z = -.1 * roll;
+    const bal = .05 * Math.sin(t * 2.1) + .3 * jolt; hand.position.set(neck.x - .3 - .12 * roll, neck.y - .3 + .1 * roll + bal, neck.z - .46).lerp(d.set(noggin.position.x - .02, noggin.position.y - .07, noggin.position.z - .17), sip); hand.rotation.set(1.15 * sip, -.5, .2 * roll); wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); joint(-1, yaw); bent(arm);
+    const up = flip > .01; arm2.visible = true; hand2.visible = up; grip.visible = !up; joint(1, yaw); if (up) { hand2.position.set(neck.x + .34, neck.y - .2 + .42 * flip, neck.z - .06); hand2.rotation.set(-.1, -.3, -.1 + .07 * Math.sin(t * 9)); wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); } else { grip.position.set(neck.x + .2 + .1 * roll, neck.y - .36 - .12 * roll - bal, neck.z + .48); grip.rotation.set(.2, 2.6, 0); wrist.set(-.005, -.03, .075).applyEuler(grip.rotation).add(grip.position); } bent(arm2, .1); return eye;
+  }
+  /** On your own two feet. foot: { far, pace }: how far you have gone, and how fast, in m/s. */
+  function afoot({ far, pace }, { sip, flip, narrow }, t) {
+    for (const m of [grip, hand2, hand3, arm2]) m.visible = false; cart.group.position.set(0, 0, 0); cart.group.rotation.set(0, 0, 0); cart.group.visible = true; for (const c of cart.group.children) c.visible = pedals.includes(c); tin.visible = board.visible = pouch.visible = false; arm.visible = hand.visible = beer.visible = under.visible = true;
+    const go = Math.min(1, Math.abs(pace) / 1.4), run = THREE.MathUtils.smoothstep(Math.abs(pace), 2, 4.5), step = far * (4.1 - 1.5 * run), bob = go * (.02 + .03 * run) * Math.abs(Math.sin(step)), tip = .16 * run + .03 * go; front.set(0, .1, -1).normalize(); hips.set(.02 * Math.sin(step) * go, .95 + bob, .02); body.position.copy(hips); body.rotation.set(0, Math.PI / 2, 0); body.scale.setScalar(.95);
+    legs.forEach((leg, i) => { const a = step + i * Math.PI, z = go * (.26 + .22 * run) * Math.sin(a), y = go * (.09 + .2 * run) * Math.max(0, Math.cos(a)), x = leg.s * .09; pedals[i].position.set(x, y + .005, z - .02); pedals[i].rotation.set(0, Math.PI / 2 - leg.s * .15, 0); hip.set(hips.x + leg.s * .09, hips.y - .03, hips.z); ankle.set(x, y + .1, z + .04); axis.copy(ankle).sub(hip); const D = Math.min(axis.length(), THIGH + SHIN - .003); axis.normalize(); ankle.copy(hip).addScaledVector(axis, D); const along = (THIGH ** 2 - SHIN ** 2 + D * D) / (2 * D), out = Math.sqrt(Math.max(0, THIGH ** 2 - along ** 2)); pole.set(0, 0, -1).addScaledVector(axis, axis.z).normalize(); knee.copy(hip).addScaledVector(axis, along).addScaledVector(pole, out); poseLeg(leg, hip, knee, ankle); });
+    neck.set(hips.x * .4, hips.y + .5, hips.z - .02 - tip); eye.set(hips.x * .5, hips.y + .72, hips.z - .12 - tip); if (seen) { poseTrunk(.12 * Math.sin(step) * go, -.1 * Math.sin(step) * go); noggin.position.set(neck.x, neck.y + .2, neck.z - .03); noggin.rotation.x = -.06; }
+    if (seen) hand.position.set(neck.x - .24, neck.y - .32 + bob, neck.z - .34); else hand.position.set(eye.x - .27, eye.y - .44 + .012 * Math.sin(t * 2.3) + bob, eye.z - .4); hand.position.lerp(d.set(eye.x - .015, eye.y - .13, eye.z - .125), sip); hand.rotation.set(1.15 * sip, -.95 + .3 * sip, .08 * Math.sin(t * 1.1)); wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); if (seen) joint(-1, 0); else shoulder.set(eye.x - .24, eye.y - .3, eye.z + .12); bent(arm, .15, -.08);
+    const up = flip > .01; if (seen || up) { arm2.visible = true; if (seen) joint(1, 0); else shoulder.set(eye.x + .24, eye.y - .42, eye.z + .14); if (up) { hand2.visible = true; hand2.position.set(eye.x + .2 * (seen ? 1 : narrow), eye.y - .62 + .46 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip); wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); } else { const s = Math.sin(step) * go * (.22 + .16 * run); grip.visible = true; grip.position.set(neck.x + .29, neck.y - .56 + run * .24 + .2 * Math.abs(s), neck.z - .02 - s); grip.rotation.set(-1.2 + run, .5, 0); wrist.set(-.005, -.03, .075).applyEuler(grip.rotation).add(grip.position); } bent(arm2, .08, .06); }
+    group.updateMatrixWorld(true); return eye;
   }
   /** On foot, looking down at your own shoes. walk: { far, moving }. */
   function stroll({ far, moving }, t) {
@@ -298,8 +329,8 @@ export function makeRider(envMap, canMaterial, cart) {
   }
   /** Behind the wheel, or on the back of somebody else's. */
   function drive({ aboard, speed, roll, jolt, sip, flip, narrow, drinking }, t, dt) {
-    const shakeY = .004 * Math.min(1, Math.abs(speed) / 4) * Math.sin(t * 31) + .012 * jolt; cart.group.position.y = shakeY; cart.group.rotation.z = -.05 * roll * Math.min(1, Math.abs(speed) / 5);
-    cart.wheel.rotation.z = 1.5 * roll; cart.wheels.forEach((w, i) => { w.rotation.x -= speed / .22 * dt; if (i < 2) w.rotation.y = .4 * roll; });
+    const shakeY = .004 * Math.min(1, Math.abs(speed) / 4) * Math.sin(t * 31) + .012 * jolt; cart.group.position.y = shakeY; cart.group.rotation.z = 0;
+    cart.wheel.rotation.z = 1.5 * roll; cart.wheels.forEach((w, i) => { w.rotation.x -= (locked && i > 1 ? 0 : speed / .22) * dt; if (i < 2) w.rotation.y = .42 * roll; w.position.y = .22 - shakeY - springs.heave - springs.pitch * -w.position.z - springs.sway * w.position.x; });
     front.set(0, .5, -1).normalize(); body.position.set(-.27, .92 + shakeY, .3); body.rotation.set(0, Math.PI / 2, 0); body.scale.setScalar(.95);
     legs.forEach((leg, i) => {
       const x = -.27 + leg.s * .1; pedals[i].position.set(x + leg.s * .05, .405, -.62 - .03 * (i ? Math.max(0, speed / 10) : 0)); pedals[i].rotation.set(0, Math.PI / 2 - leg.s * .12, 0);
@@ -321,10 +352,10 @@ export function makeRider(envMap, canMaterial, cart) {
       hand3.position.lerp(d.set(eye.x + .015, eye.y - .13, eye.z - .125), up).lerp(grip.position, 1 - reach);
       hand3.rotation.set(1.15 * up, HOLD * (1 - .5 * up), -.05 * roll * (1 - up)); wrist.set(.005, -.03, .075).applyEuler(hand3.rotation).add(hand3.position);
     }
-    elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x += .1; poseArm(arm2); group.updateMatrixWorld(true);
+    elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x += .1; poseArm(arm2); if (seen) { hips.set(-.27, .9 + shakeY, .3); neck.set(-.27 - .06 * roll, 1.37 + shakeY, .27); poseTrunk(0, .12 * roll); noggin.position.set(neck.x - .01 * roll, neck.y + .2, neck.z - .03); noggin.rotation.x = .02; noggin.rotation.z = .1 * roll; } group.updateMatrixWorld(true);
     return eye;
   }
-  let popped = 0, seated = false;
+  let popped = 0, seated = false, springs = { pitch: 0, sway: 0, heave: 0 }, locked = false;
   /** Where things are, in the rider's own space, for the key hints. */
   function spot(name, out) {
     const driving = seated;
@@ -344,5 +375,5 @@ export function makeRider(envMap, canMaterial, cart) {
   }
   /** Nobody in the cart: you have left it. */
   let kept = null; function loose(on) { if (on && !kept) { kept = group.children.map(c => [c, c.visible]); for (const c of group.children) c.visible = c === cart.group; for (const p of pedals) p.visible = false; } else if (!on && kept) { for (const [c, v] of kept) c.visible = v; for (const p of pedals) p.visible = true; kept = null; } }
-  return { group, update, spot, things, dress, loose };
+  return { group, update, spot, things, dress, loose, /** What the springs are doing, and whether the back wheels are. */ ride(s, brake) { springs = s; locked = brake; }, /** Only the board, sliding on without you. */ shed(on, keep) { if (on) { loose(true); board.visible = !!keep; cart.group.visible = false; } else loose(false); } };
 }
