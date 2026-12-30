@@ -53,6 +53,17 @@ Later on December 29 he asked for all of this, and it overrides anything above o
 - **No radio call text.** `src/radio.js` only does the big captions now.
 - **The loading screen is an aerial of the field**, taken in the game: `screenshots/field.jpg` and `field-tall.jpg` for phones. Take them again if the field changes much.
 
+Version 2.2.0, also December 29, and it overrides anything that disagrees:
+
+- **Airplane physics** (`soar` in `src/flight.js`) are real lift, drag, stall and spin under an easy stick. Hands off holds the bank and the climb, level up to about 75 degrees of bank; past that it comes down. The camera goes over the top of a loop with you (`follow` in `src/chase.js`).
+- **Parking**: only Cessnas outside (six, `RAMP` in `src/fleet.js`), beside the riverbed. Everything cooler is in a hangar (`CLUB`). He said there were too many. No Cherokee. The helicopters stayed, because two jobs need them.
+- **The balloon** (`src/balloon.js`, `drift` in `src/flight.js`): up arrow or Enter burns, down vents, wind that turns with height steers. He wants the burner loud, so it is the one other sound besides cans.
+- **The Pitts flies its routine down the riverbed**, not the runway (`ALONG`, `MIDDLE` in `src/aerobatics.js`).
+- **Hands** (`src/hands.js`) are one skin grown over a skeleton. He called a lumpy version horrifying: each finger is one smooth taper, the nails barely show, and on the wheel the palm is on your side of the rim with the fingers over the outside. Look at them up close before changing them.
+- **The water slide** (`src/slide.js`): a bead in a trough, so you ride up the walls. Doing nothing lands in the tank.
+- **WASTED** (`wasted` in `src/main.js`) when you die, not for Space or the sobriety test.
+- **`RULES.md`** is his list of things to add in batches. "Do the rules" means do everything under New, then move it to Done with the version.
+
 Still to do: Stearmans and a Cub flying by themselves, riding by itself, scanned textures, inside jokes from people who are really there.
 
 ## The airport

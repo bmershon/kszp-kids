@@ -1,0 +1,78 @@
+// The water slide: off a tower by the riverbed, once round a helix, down the drop, over a hump, round the last bend, off a ramp and into a stock
+// tank. You are a wet body in a half pipe: gravity pulls you down it, speed throws you up the walls, and if you take it too fast you leave.
+import * as THREE from 'three';
+import { block } from './airport.js';
+import { ball, limb, Merge, soft } from './carts.js';
+import { LITE } from './quality.js';
+import { edge, height } from './river.js';
+import { chest, head } from './shapes.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), G = 9.81, UP = V(0, 1, 0);
+const X0 = -175, Z0 = edge(X0) - 6, TOP = 14, R = 1.0, BODY = .28, LIP = 1.5, STEP = .25; // R: the pipe. BODY: how far your middle is off it. LIP: how far up the side goes, in radians
+export const LADDER = { x: X0, z: Z0 - 3.2 };
+export const POOL = { x: 0, z: 0, r: 5.2, y: 0, deep: 1.5 };
+
+/** The middle of the bottom of the pipe, every STEP metres: { p, t (along), n (out of the pipe), b (across), k (how it bends) }. */
+function course() {
+  const p = [], at = (x, y, z) => p.push(V(X0 + x, y, Z0 + z)); at(0, TOP - .35, .4); at(0, TOP - .7, 4); at(0, TOP - 1.7, 9);
+  for (let i = 1; i <= 12; i++) { const a = i / 12 * Math.PI * 2; at(8.5 - 8.5 * Math.cos(a), TOP - 1.7 - .46 * i, 13 + 8.5 * Math.sin(a)); } // once round
+  at(0, 5.4, 18); at(0, 1.4, 25); at(0, -.4, 31); at(0, .55, 38); at(.4, -.5, 44); at(3.2, -1.3, 51); at(9, -1.75, 56.5); at(16, -1.95, 58.6); at(22, -1.75, 58.8); at(26, -1.0, 58.8);
+  const c = new THREE.CatmullRomCurve3(p, false, 'centripetal'), n = Math.round(c.getLength() / STEP), pts = c.getSpacedPoints(n), out = pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)], t = b.clone().sub(a).normalize(); return { p: q, t, n: UP.clone().addScaledVector(t, -t.y).normalize(), b: null, k: V() }; });
+  for (const s of out) s.b = s.t.clone().cross(s.n); for (let i = 1; i < n; i++) out[i].k.copy(out[i + 1].t).sub(out[i - 1].t).divideScalar(2 * STEP); for (let k = 0; k < 6; k++) for (let i = 1; i < n; i++) out[i].k.lerp(out[i - 1].k, .25).lerp(out[i + 1].k, .25); return out;
+}
+
+/** paint: a material with vertex colors. splash(x, y, z, vx, vy, vz, size): one bit of water. */
+export function makeSlide(scene, paint, splash) {
+  const path = course(), last = path.length - 1, LONG = last * STEP, end = path[last], group = new THREE.Group(), add = (g, m, shade = true) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = shade; group.add(o); return o; }; scene.add(group);
+  // The tank goes where somebody doing a sensible speed comes down.
+  { const v = 9.6, vy = v * end.t.y, vx = v * Math.hypot(end.t.x, end.t.z); POOL.y = height(end.p.x + 9, end.p.z) + POOL.deep; const drop = end.p.y + BODY - POOL.y, T = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(.1, drop))) / G; const l = Math.hypot(end.t.x, end.t.z); POOL.x = end.p.x + end.t.x / l * vx * T; POOL.z = end.p.z + end.t.z / l * vx * T; }
+  // The pipe, in two layers so it has a thickness, in bands of poster colors, with a rolled lip.
+  const COLORS = ['#1f8f8a', '#f2ab1d', '#c8321f', '#f6ead0'].map(c => new THREE.Color(c)), pos = [], col = [], index = [], AR = LITE ? 12 : 20, every = LITE ? 3 : 2;
+  for (const [r, shade] of [[R, 1], [R + .05, .72]]) { const start = pos.length / 3; let rows = 0; for (let i = 0; i <= last; i += every) { const { p, n, b } = path[i], c = COLORS[Math.floor(i * STEP / 4) % 4]; for (let j = 0; j <= AR; j++) { const a = (j / AR * 2 - 1) * LIP, x = Math.sin(a) * r, y = R - Math.cos(a) * r; pos.push(p.x + b.x * x + n.x * y, p.y + b.y * x + n.y * y, p.z + b.z * x + n.z * y); col.push(c.r * shade, c.g * shade, c.b * shade); } if (rows++) for (let j = 1; j <= AR; j++) { const k = start + (rows - 1) * (AR + 1) + j, q = AR + 1; index.push(k, k - 1, k - q, k - 1, k - q - 1, k - q); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals(); add(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .25, side: THREE.DoubleSide })).receiveShadow = false; // its own shadow on itself comes out as stripes
+  const lipAt = s => new THREE.CatmullRomCurve3(path.filter((_, i) => i % 4 === 0 || i === last).map(({ p, n, b }) => p.clone().addScaledVector(b, s * Math.sin(LIP) * (R + .025)).addScaledVector(n, R - Math.cos(LIP) * R))), white = new THREE.MeshStandardMaterial({ color: '#f6ead0', roughness: .4 }); for (const s of [-1, 1]) add(new THREE.TubeGeometry(lipAt(s), last, .055, 7), white);
+  // A film of water running down the bottom of it, and the water in the tank.
+  const clock = { value: 0 }, wet = (streaks, extra = '') => new THREE.ShaderMaterial({ uniforms: { t: clock }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 q; varying vec3 w; void main() { q = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: `uniform float t; varying vec2 q; varying vec3 w; float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); } void main() { ${streaks} ${extra}\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
+  { const P = [], U = [], I = []; path.forEach(({ p, n, b }, i) => { for (let j = 0; j <= 6; j++) { const a = (j / 3 - 1) * .62, r = R - .025; P.push(p.x + b.x * Math.sin(a) * r + n.x * (R - Math.cos(a) * r), p.y + n.y * (R - Math.cos(a) * r) + b.y * Math.sin(a) * r, p.z + b.z * Math.sin(a) * r + n.z * (R - Math.cos(a) * r)); U.push(j / 6, i * STEP); if (i && j) { const k = i * 7 + j; I.push(k, k - 1, k - 7, k - 1, k - 8, k - 7); } } }); const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); f.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); f.setIndex(I); add(f, wet('float a = n(vec2(q.x * 7., q.y * 1.1 - t * 6.)) * .6 + n(vec2(q.x * 15., q.y * 2.6 - t * 9.)) * .4, e = smoothstep(0., .25, q.x) * smoothstep(1., .75, q.x); gl_FragColor = vec4(mix(vec3(.25, .55, .72), vec3(1.), smoothstep(.55, .75, a)), e * (.3 + .55 * smoothstep(.5, .75, a)));'), false).renderOrder = 3; }
+  const ground = height(POOL.x, POOL.z), water = add(new THREE.CircleGeometry(POOL.r - .08, 48).rotateX(-Math.PI / 2), wet('vec2 d = w.xz * 1.3; float a = n(d + t * .5) * .5 + n(d * 2.3 - t * .7) * .5; gl_FragColor = vec4(mix(vec3(.05, .27, .38), vec3(1., .82, .55), smoothstep(.6, .78, a) * .8), .93);'), false); water.position.set(POOL.x, POOL.y - .18, POOL.z);
+  const m = new Merge(), STEEL = '#8f979c', WOOD = '#8a6238'; m.add(new THREE.CylinderGeometry(POOL.r, POOL.r, POOL.deep + .6, 48, 1, true), '#9aa3a8', POOL.x, ground + (POOL.deep - .6) / 2, POOL.z); for (const y of [.35, .8, POOL.deep]) m.add(new THREE.TorusGeometry(POOL.r + .02, y === POOL.deep ? .07 : .035, 8, 56).rotateX(Math.PI / 2), y === POOL.deep ? '#d5dadd' : STEEL, POOL.x, ground + y, POOL.z);
+  // What holds it up: a post wherever there is nothing underneath already.
+  for (let i = 14; i < last; i += 26) { const { p, b } = path[i], y = height(p.x, p.z), clear = !path.some((q, j) => Math.abs(j - i) > 12 && q.p.y < p.y && Math.hypot(q.p.x - p.x, q.p.z - p.z) < 1.9); if (p.y - y < .5) continue; if (clear) limb(m, [p.x, y - .3, p.z], [p.x, p.y - .08, p.z], .11, STEEL); else for (const s of [-1, 1]) { const x = p.x + b.x * 2.4 * s, z = p.z + b.z * 2.4 * s; limb(m, [x, height(x, z) - .3, z], [x, p.y + .3, z], .08, STEEL); limb(m, [x, p.y + .3, z], [p.x, p.y - .12, p.z], .06, STEEL); } }
+  // The tower, its ladder, its rails and a tank of river water on the roof.
+  for (const x of [-1.5, 1.5]) for (const z of [-1.5, 1.5]) limb(m, [X0 + x * 1.15, -.1, Z0 - 1.2 + z * 1.15], [X0 + x, TOP + 2.6, Z0 - 1.2 + z], .12, WOOD); for (let k = 0; k < 4; k++) { const a = k * TOP / 4, b = a + TOP / 4; for (const s of [-1, 1]) { limb(m, [X0 - 1.55, a, Z0 - 1.2 + s * 1.55], [X0 + 1.55, b, Z0 - 1.2 + s * 1.55], .05, WOOD); limb(m, [X0 + s * 1.55, b, Z0 - 2.75], [X0 + s * 1.55, a, Z0 + .35], .05, WOOD); } }
+  m.add(soft(3.5, .16, 3.5, .04), '#a5794a', X0, TOP - .12, Z0 - 1.2); for (const x of [-1.6, 1.6]) for (const y of [.55, 1.05]) limb(m, [X0 + x, TOP + y, Z0 - 2.8], [X0 + x, TOP + y, Z0 + .4], .04, '#f6ead0'); for (const y of [.55, 1.05]) limb(m, [X0 + .6, TOP + y, Z0 - 2.8], [X0 + 1.6, TOP + y, Z0 - 2.8], .04, '#f6ead0');
+  m.add(new THREE.CylinderGeometry(1.35, 1.35, 1.7, 28), '#c8321f', X0, TOP + 3.5, Z0 - 1.2).add(new THREE.ConeGeometry(1.55, .8, 28), '#f6ead0', X0, TOP + 4.75, Z0 - 1.2).add(soft(3.3, .12, 3.3, .04), WOOD, X0, TOP + 2.6, Z0 - 1.2); limb(m, [X0 + 1, TOP + 2.6, Z0 - .2], [X0 + .3, TOP + .3, Z0 + .6], .06, STEEL);
+  for (const x of [-.32, .32]) limb(m, [X0 + x, 0, Z0 - 3.25], [X0 + x, TOP + 1, Z0 - 2.85], .035, STEEL); for (let y = .35; y < TOP; y += .36) limb(m, [X0 - .32, y, Z0 - 3.24 + y * .028], [X0 + .32, y, Z0 - 3.24 + y * .028], .022, STEEL); add(m.done(), paint);
+  { const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const q = c.getContext('2d'); q.fillStyle = '#1f8f8a'; q.fillRect(0, 0, 1024, 256); q.strokeStyle = '#f6ead0'; q.lineWidth = 14; q.strokeRect(18, 18, 988, 220); q.textAlign = 'center'; q.fillStyle = '#f2ab1d'; q.font = '900 104px Impact, "Arial Narrow", sans-serif'; q.fillText('SHORT FINAL', 512, 128); q.fillStyle = '#f6ead0'; q.font = '700 46px "Arial Narrow", Arial, sans-serif'; q.fillText('WATER SLIDE · NO LIFEGUARD · NO RULES', 512, 200); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = add(new THREE.PlaneGeometry(5.2, 1.3), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: .7 })); s.position.set(X0, 5.2, Z0 - 3.35); s.rotation.y = Math.PI; }
+  block(X0, Z0 - 1.2, 0, -1.8, 1.8, -1.6, 1.8);
+
+  // You, flat on your back, feet first, arms up.
+  const you = new THREE.Group(), body = new Merge(), top = new Merge(), SKIN = '#c98d6c', SHORTS = '#1d4c86'; for (const s of [-1, 1]) { limb(body, [s * .1, .03, -.12], [s * .11, .1, -.52], .078, SHORTS); limb(body, [s * .11, .1, -.5], [s * .1, .0, -.92], .055, SKIN); limb(body, [s * .1, -.01, -.95], [s * .105, .15, -1.0], .04, SKIN); for (let i = 0; i < 5; i++) body.add(ball, SKIN, s * (.075 + .0165 * i), .205 - .008 * i, -1.005, 0, 0, 0, i ? .0105 : .0145, .017, .014); }
+  body.add(ball, SHORTS, 0, .02, -.02, 0, 0, 0, .185, .115, .18).add(chest, SKIN, 0, .07, .32, Math.PI / 2 - .12, 0, 0, .195, .29, .12); for (const s of [-1, 1]) { limb(top, [s * .2, .13, .5], [s * .42, .32, .62], .05, SKIN); limb(top, [s * .42, .32, .62], [s * .4, .6, .5], .042, SKIN); top.add(soft(.08, .1, .04, .018), SKIN, s * .4, .68, .47); } head(top, { hat: 'none' }, 0, .33, .66); const parts = [body, top].map(b => { const o = new THREE.Mesh(b.done(), paint); o.castShadow = o.receiveShadow = true; you.add(o); return o; }); you.visible = false; scene.add(you);
+
+  const p = V(), v = V(), t = V(), n = V(), b = V(), out = V(), side = V(), pull = V(), M = new THREE.Matrix4(); let s = 0, speed = 0, a = 0, w = 0, lift = 0, rise = 0, spray = 0;
+  const S = { on: false, mode: '', p, v, way: V(0, 0, 1), up: V(0, 1, 0), speed: 0, best: 0, air: 0, wall: 0, thrown: '',
+    begin() { Object.assign(S, { on: true, mode: 'pipe', best: 0, air: 0, wall: 0, thrown: '' }); s = .6; speed = 3; a = w = lift = rise = 0; you.visible = true; S.pose(); }, end() { S.on = false; you.visible = false; },
+    /** lie: 1 flat out, -1 dragging your hands. lean: -1 (right) to 1. Returns 'air', 'splash', 'miss' or 'out' when something happens. */
+    step(lie, lean, dt) { let news = ''; const k = Math.max(1, Math.ceil(dt * 240)), h = dt / k; for (let i = 0; i < k && S.on && !news; i++) news = S.mode === 'pipe' ? pipe(lie, lean, h) : fly(lean, h); S.speed = S.mode === 'pipe' ? speed : v.length(); S.best = Math.max(S.best, S.speed); S.pose(); if (S.mode === 'pipe' && !lift && (spray += dt * speed * (LITE ? 2 : 5)) > 1) while (spray > 1) { spray--; const q = Math.random() - .5; splash(p.x + b.x * q, p.y - .1, p.z + b.z * q, S.way.x * speed * .55 + b.x * q * 4, 1 + 2.2 * Math.random(), S.way.z * speed * .55 + b.z * q * 4, .05 + .1 * Math.random()); } return news; },
+    pose() { side.crossVectors(S.way, S.up).normalize(); M.makeBasis(side, S.up, out.copy(S.way).negate()); you.quaternion.setFromRotationMatrix(M); you.position.copy(p).addScaledVector(S.up, -BODY * .55); }, first(yes) { parts[1].visible = !yes; },
+    eye: o => o.copy(p).addScaledVector(S.up, .42).addScaledVector(S.way, -.56),
+    tick(dt) { clock.value += dt; },
+  };
+  function pipe(lie, lean, h) {
+    const i = clamp(s / STEP, 0, last - 1e-4), j = Math.floor(i), f = i - j, A = path[j], B = path[j + 1]; t.lerpVectors(A.t, B.t, f).normalize(); n.lerpVectors(A.n, B.n, f).normalize(); b.crossVectors(t, n); const r = R - BODY - lift;
+    // What you feel: gravity, and being flung to the outside of the bend.
+    pull.lerpVectors(A.k, B.k, f).multiplyScalar(-speed * speed); pull.y -= G; out.copy(n).multiplyScalar(-Math.cos(a)).addScaledVector(b, Math.sin(a)); side.copy(n).multiplyScalar(Math.sin(a)).addScaledVector(b, Math.cos(a)); const press = pull.dot(out) + w * w * r;
+    if (lift > 0 || press < 0) { rise -= press * h; lift += rise * h; S.air += h; if (lift <= 0) { lift = 0; if (rise < -1.2) for (let q = 0; q < 14; q++) splash(p.x, p.y, p.z, t.x * speed * .6 + 4 * (Math.random() - .5), 1 + 3 * Math.random(), t.z * speed * .6 + 4 * (Math.random() - .5), .12); rise = 0; } } else rise = 0;
+    const wet = lift > 0 ? 0 : 1, rub = lie > 0 ? .022 : lie < 0 ? .3 : .036; w += (pull.dot(side) / Math.max(.4, r) - (wet ? .9 * w : 0) - (wet ? lean * 4.2 : 0)) * h; a += w * h; // it swings like a pendulum, and you can lean
+    speed += (t.y * -G - (wet ? rub * Math.max(0, press) : 0) * Math.sign(speed) - (lie > 0 ? .0035 : .0065) * speed * speed) * h; speed = Math.max(1.5, speed); /* the water shoves you along */ s += speed * h; S.wall = Math.max(S.wall, Math.abs(a));
+    p.lerpVectors(A.p, B.p, f).addScaledVector(n, R).addScaledVector(out, r); S.way.copy(t); S.up.copy(out).negate(); v.copy(t).multiplyScalar(speed).addScaledVector(side, w * r).addScaledVector(out, -rise);
+    if (Math.abs(a) > LIP + .12 || lift > 1.15) { S.on = false; S.thrown = lift > 1.15 ? 'OVER THE HUMP' : 'OVER THE SIDE'; return 'out'; } if (s >= LONG) { S.mode = 'air'; S.air = 0; return 'air'; } return '';
+  }
+  function fly(lean, h) {
+    S.air += h; v.y -= G * h; v.multiplyScalar(1 - .008 * v.length() * h); side.set(-v.z, 0, v.x).normalize(); v.addScaledVector(side, -lean * 3 * h); p.addScaledVector(v, h); S.way.copy(v).normalize(); S.up.set(0, 1, 0).addScaledVector(S.way, -S.way.y).normalize(); const d = Math.hypot(p.x - POOL.x, p.z - POOL.z);
+    if (d < POOL.r && p.y < POOL.y - .1) { for (let i = 0; i < (LITE ? 50 : 130); i++) { const q = Math.random() * 6.283, r = 1 + 5 * Math.random(); splash(p.x + Math.cos(q) * .5, POOL.y, p.z + Math.sin(q) * .5, Math.cos(q) * r + v.x * .2, 2 + 6.5 * Math.random(), Math.sin(q) * r + v.z * .2, .1 + .22 * Math.random()); } S.on = false; return 'splash'; }
+    if (p.y < height(p.x, p.z) + .3) { S.on = false; S.thrown = 'PAST THE TANK'; return 'miss'; } return '';
+  }
+  return Object.assign(S, { path, LONG });
+}

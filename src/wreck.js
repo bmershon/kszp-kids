@@ -6,7 +6,7 @@ import { ball, COAT, limb, Merge, SKIN, soft } from './carts.js';
 import { LITE, physical } from './quality.js';
 import { chest, head as face } from './shapes.js';
 
-const PUFFS = { 3: [.5, .38, .24, .34], 4: [.62, .6, .58, .3], 5: [6, 3, .7, 1], 6: [.85, .09, .12, .75] }; // dust, tire smoke, sparks, retardant: color and how thick
+const PUFFS = { 3: [.5, .38, .24, .34], 4: [.62, .6, .58, .3], 5: [6, 3, .7, 1], 6: [.85, .09, .12, .75], 7: [.62, .82, .95, .7] }; // dust, tire smoke, sparks, retardant, water: color and how thick
 const H = 1 / 120, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), rand = (a, b) => a + Math.random() * (b - a);
 export const HARD = 9.5; // metres per second between you: enough for a fire
 
@@ -197,7 +197,7 @@ export function makeWrecks(scene, envMap, paint) {
       if (o.life <= 0) { size[i] = 0; return; } o.life -= dt; const f = Math.max(0, o.life / o.all), j = 4 * i; any = true; if (o.kind === 2) { o.vy -= 9.8 * dt; if (o.y < .03) { o.life = 0; } } o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; at[3 * i] = o.x; at[3 * i + 1] = o.y; at[3 * i + 2] = o.z;
       if (o.kind === 0) { size[i] = o.s * (.35 + .65 * f); color[j] = 1.5 * f; color[j + 1] = .62 * f * f; color[j + 2] = .1 * f ** 4; color[j + 3] = .25 * f; }
       else if (o.kind === 1) { const q = .5 * f * Math.min(1, 5 * (1 - f)); size[i] = o.s * (2.2 - 1.4 * f); color[j] = color[j + 1] = color[j + 2] = .035 * q; color[j + 3] = q; }
-      else if (o.kind >= 3) { const c = PUFFS[o.kind], q = c[3] * f * Math.min(1, 6 * (1 - f)); if (o.kind === 6) { o.vy -= 9.8 * dt; if (o.y < .04 && o.vy < 0) o.life = 0; } else if (o.kind === 5) { o.vy -= 7 * dt; if (o.y < .02) o.vy *= -.4; } else { o.vx *= Math.exp(-1.6 * dt); o.vz *= Math.exp(-1.6 * dt); } size[i] = o.kind === 5 ? o.s : o.s * (2.4 - 1.5 * f); color[j] = c[0] * q; color[j + 1] = c[1] * q; color[j + 2] = c[2] * q; color[j + 3] = o.kind === 5 ? 0 : q; }
+      else if (o.kind >= 3) { const c = PUFFS[o.kind], q = c[3] * f * Math.min(1, 6 * (1 - f)); if (o.kind === 7) o.vy -= 9.8 * dt; else if (o.kind === 6) { o.vy -= 9.8 * dt; if (o.y < .04 && o.vy < 0) o.life = 0; } else if (o.kind === 5) { o.vy -= 7 * dt; if (o.y < .02) o.vy *= -.4; } else { o.vx *= Math.exp(-1.6 * dt); o.vz *= Math.exp(-1.6 * dt); } size[i] = o.kind === 5 ? o.s : o.s * (2.4 - 1.5 * f); color[j] = c[0] * q; color[j + 1] = c[1] * q; color[j + 2] = c[2] * q; color[j + 3] = o.kind === 5 ? 0 : q; }
       else { size[i] = o.s; color[j] = .95; color[j + 1] = .72; color[j + 2] = .3; color[j + 3] = .85; }
     }); cloud.visible = any; if (any) for (const k of ['position', 'tint', 'size']) geometry.attributes[k].needsUpdate = true;
     if (glow) glow.intensity += ((burning ? 26 + 14 * Math.random() : 0) - glow.intensity) * Math.min(1, 10 * dt); burning = 0;

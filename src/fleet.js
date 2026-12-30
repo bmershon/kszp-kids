@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { block, blocked, paved } from './airport.js';
 import { ball, limb, Merge, soft, tube } from './carts.js';
 import { LITE, physical } from './quality.js';
-import { edge } from './river.js';
+import { balloon } from './balloon.js';
+import { edge, height } from './river.js';
 import { aerobat } from './aerobats.js';
 import { airfoil, band, corners, framed, gap, painted, pane as cut, skin } from './shapes.js';
 
@@ -101,6 +102,7 @@ Object.assign(TYPES, {
   firehawk: { name: 'Firehawk', heli: 1, fire: 1, r: 8.15, up: 3.95, b: 4, hw: 1.15, lo: .55, hi: 2.45, nose: -4.2, back: 2.6, boom: 9.4, ty: 2.1, tr: 1.65, wheels: 1, big: 1, colors: ['#c0231a', '#f1efe8'], eye: [.5, 1.9, -3.0], fly: [0, 58, 8, 1.2, 0] },
   king: { name: 'Fire King', heli: 1, fire: 1, r: 9.4, up: 4.95, b: 5, hw: 1.1, lo: .95, hi: 3.35, nose: -4.6, back: 2.6, boom: 9.0, ty: 3.0, tr: 1.5, wheels: 1, big: 1, colors: ['#e8a010', '#a83214'], eye: [.5, 2.75, -3.4], fly: [0, 50, 7, 1, 0] },
 }); for (const t of Object.values(TYPES)) if (t.heli) { t.model = 1; t.wide = t.hw + .5; t.cg = (t.lo + t.hi) / 2; t.sit = 0; t.prop = .95; t.n = t.nose; t.tz = t.boom; }
+TYPES.balloon = { name: 'hot air balloon', balloon: 1, model: 1, wide: 1.2, half: 1.2, hw: .7, cg: .9, sit: 0, prop: .95, n: -.9, tz: 1.2, eye: [0, 1.75, .05], fly: [0, 6, 0, 1, 0] };
 /** One of them, ready to go: a group with its rotors as userData.rotor and userData.tail. */
 export function helicopter(kind, paint, pane) {
   const t = TYPES[kind], [color, trim] = t.colors, m = new Merge(), g = new Merge(), { nose: n, back, lo, hi, hw, boom, ty } = t, mid = (lo + hi) / 2, h = (hi - lo) / 2, seat = n + (back - n) * (t.big ? .24 : .62);
@@ -122,24 +124,27 @@ export function helicopter(kind, paint, pane) {
 /** The Pitts already has a good model, with textures; this one is life size, and sits on its wheels. */
 export const propGeometry = () => { const m = new Merge(); for (const s of [0, Math.PI]) m.add(new THREE.BoxGeometry(.13, .93, .025).translate(0, .46, 0), '#1c1d20', 0, 0, 0, 0, .3, s).add(new THREE.BoxGeometry(.131, .1, .027).translate(0, .88, 0), '#f2efe6', 0, 0, 0, 0, .3, s); return m.done(); };
 
-const RAMP = [['c172'], ['c150'], ['cherokee'], ['c206'], ['c172', '#f3f1ea', '#1f4a8c'], ['cherokee', '#f4f2ee', '#c4501a'], ['rv6'], ['c172', '#eee8d6', '#8a5a1c']], CLUB = ['stearman', 'pitts', 'cub', 'sukhoi', '330sc', 'edge', 'decathlon', 'wolf', 'rv8', 'panzl', 'coats', '330lx', '330sx', 'xa42', 'varieze', 'c195', 'kitfox', 'rv4', 'rv7', 'rv6', 'c206', 'c150', 'c172', 'cherokee'];
+// Outside, Cessnas and nothing else, and not many. The good ones are in the hangars.
+const RAMP = [['c172'], ['c150'], ['c206'], ['c172', '#f3f1ea', '#1f4a8c'], ['c150', '#f4f2ee', '#1d6b48'], ['c172', '#eee8d6', '#8a5a1c']], CLUB = ['stearman', 'pitts', 'cub', 'sukhoi', '330sc', 'edge', 'decathlon', 'wolf', 'rv8', 'panzl', 'coats', '330lx', '330sx', 'xa42', 'varieze', 'c195', 'kitfox', 'rv4', 'rv7', 'rv6'];
+const BALLOON = 150; // how far along the riverbed it stands
 /** keep: places to leave clear. bays: open hangars, { x, z, a (the way out), w (half width), deep, n }. */
 export function makeFleet(scene, envMap, keep, bays) {
   const paint = physical({ envMap, envMapIntensity: .8, vertexColors: true, roughness: .34, clearcoat: .7, clearcoatRoughness: .12, side: THREE.DoubleSide }), pane = new THREE.MeshStandardMaterial({ envMap, envMapIntensity: 1.5, vertexColors: true, roughness: .06, metalness: .5, transparent: true, opacity: .72 });
   const blades = propGeometry(), ready = {}; for (const [k, t] of Object.entries(TYPES)) if (t.aerobat) { ready[k] = aerobat(k, rig, blades, paint); Object.assign(t, ready[k].userData.spec); t.wide = t.half; }
   const list = [], room = (x, z, r) => paved(x, z) && !blocked(x, z, r) && keep.every(a => Math.hypot(a[0] - x, a[1] - z) > r + 4), put = (x, z, heading, kind) => { if (!room(x, z, 4.6) || list.some(p => Math.hypot(p.x - x, p.z - z) < (TYPES[p.look[0]].heli || TYPES[kind[0]].heli ? 14 : 9.8))) return false; list.push({ x, z, heading, look: kind, home: [x, z, heading] }); return true; };
-  let s = 5; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; let turn = 0; const some = () => RAMP[turn++ % (LITE ? 4 : RAMP.length)], left = [...CLUB];
+  let s = 5; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; const left = [...CLUB];
   // One in each open hangar that has the room, nose out: the interesting ones first, the widest hangar for the widest wings.
-  for (const b of bays) { const i = left.findIndex(k => TYPES[k].wide < b.w - .35 && 1.9 + TYPES[k].tz - TYPES[k].n < b.deep - .9); let look = null; if (i >= 0) look = [left.splice(i, 1)[0]]; else for (let n = 0; n < 8 && !look && !LITE; n++) { const c = some(), t = TYPES[c[0]]; if (t.wide < b.w - .35 && 1.9 + t.tz - t.n < b.deep - .9) look = c; } if (!look) continue; const k = look[0], t = TYPES[k], back = Math.min(b.deep - 1.9 - t.tz, 1.6 - t.n), x = b.x - Math.sin(b.a) * -back, z = b.z - Math.cos(b.a) * -back; list.push({ x, z, heading: b.a, look, home: [x, z, b.a], bay: b.n }); }
+  for (const b of bays) { const i = left.findIndex(k => TYPES[k].wide < b.w - .35 && 1.9 + TYPES[k].tz - TYPES[k].n < b.deep - .9); if (i < 0) continue; const look = [left.splice(i, 1)[0]], k = look[0], t = TYPES[k], back = Math.min(b.deep - 1.9 - t.tz, 1.6 - t.n), x = b.x - Math.sin(b.a) * -back, z = b.z - Math.cos(b.a) * -back; list.push({ x, z, heading: b.a, look, home: [x, z, b.a], bay: b.n }); }
   // Everything else is in one line on the pavement along the riverbed, tails to the river. Nothing is left by the runway or on the taxiway.
   const bank = (x, h, kind, from) => { for (let back = from; back < 19; back += .8) if (room(x, edge(x) - back, 4.6)) return put(x, edge(x) - back, h, kind); return false; };
   for (const [x, k, back] of [[50, 'king', 10], [30, 'firehawk', 9], [11, 'as350', 7.5], [-5, 'r44', 7.5], [-20, 'r22', 7.5]]) if (!bank(x, .55, [k], back)) console.warn('no room for', k);
-  for (let x = 84; x < 350 && left.length; x += 11.4) if (bank(x, .55, [left[0]], 5.2)) left.shift(); // anything that did not fit in a hangar
-  for (let x = -128; x < 300; x += LITE ? 22.8 : 11.4) bank(x, .55 + .08 * rnd(), some(), 5.2);
+  if (!bank(BALLOON, .3, ['balloon'], 9)) console.warn('no room for the balloon');
+  if (left.length) console.warn('no hangar for', left.join());
+  { let n = 0; for (let x = -128; x < 300 && n < RAMP.length; x += 22.8) if (Math.abs(x - BALLOON) > 24 && bank(x, .55 + .08 * rnd(), RAMP[n], 5.2)) n++; }
   const o = new THREE.Object3D(), shapes = new Map(), sets = new Map(); for (const a of list) { a.type = a.look[0]; a.key = a.look.join(); a.spec = TYPES[a.type]; if (a.spec.model) continue; if (!shapes.has(a.key)) { shapes.set(a.key, airplane(a.type, a.look[1] ? a.look.slice(1) : undefined)); sets.set(a.key, { n: 0 }); } a.i = sets.get(a.key).n++; }
   for (const [k, set] of sets) { set.pair = [new THREE.InstancedMesh(shapes.get(k).paint, paint, set.n), new THREE.InstancedMesh(shapes.get(k).glass, pane, set.n)]; for (const m of set.pair) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); } } const props = new THREE.InstancedMesh(blades, paint, list.length), sx = new THREE.Matrix4(), sc = new THREE.Vector3(); props.frustumCulled = false; props.castShadow = true; scene.add(props);
   const pose = (a, shown = true) => {
-    o.position.set(a.x, 0, a.z); o.rotation.set(a.spec.sit, a.heading, 0, 'YXZ'); if (a.spec.sit) o.position.y = -.075; o.scale.setScalar(shown ? 1 : 1e-5); o.updateMatrix(); if (a.spec.model) { a.group ??= a.spec.heli ? helicopter(a.type, paint, pane) : ready[a.type]; if (a.group.parent !== scene) scene.add(a.group); a.group.visible = shown; a.group.position.copy(o.position); a.group.rotation.copy(o.rotation); o.scale.setScalar(1e-5); o.updateMatrix(); props.setMatrixAt(a.n, o.matrix); return; }
+    o.position.set(a.x, a.z > edge(a.x) ? height(a.x, a.z) : 0, a.z); o.rotation.set(a.spec.sit, a.heading, 0, 'YXZ'); if (a.spec.sit) o.position.y -= .075; o.scale.setScalar(shown ? 1 : 1e-5); o.updateMatrix(); if (a.spec.model) { a.group ??= a.spec.balloon ? balloon(paint) : a.spec.heli ? helicopter(a.type, paint, pane) : ready[a.type]; if (a.group.parent !== scene) scene.add(a.group); a.group.visible = shown; a.group.position.copy(o.position); a.group.rotation.copy(o.rotation); o.scale.setScalar(1e-5); o.updateMatrix(); props.setMatrixAt(a.n, o.matrix); return; }
     for (const m of sets.get(a.key).pair) { m.setMatrixAt(a.i, o.matrix); m.instanceMatrix.needsUpdate = true; } const p = shapes.get(a.key).prop, k = a.spec.prop / .93; o.matrix.multiply(sx.makeRotationZ(a.n * 1.3).scale(sc.set(k, k, 1)).setPosition(...p)); props.setMatrixAt(a.n, o.matrix); props.instanceMatrix.needsUpdate = true; };
   const stop = a => { a.off = block(a.x, a.z, a.heading, -(a.spec.big ? 1.2 : .62), a.spec.big ? 1.2 : .62, a.spec.n + .2, a.spec.tz - .3); };
   list.forEach((a, n) => { a.n = n; pose(a); stop(a); });
@@ -150,7 +155,11 @@ export function makeFleet(scene, envMap, keep, bays) {
     tank(1.6, 6.4); t.add(soft(2.3, 2.3, 2.1, .16), '#f0efe9', 0, 1.95, -3.2).add(soft(2.1, .8, .1, .04), '#10181e', 0, 2.45, -4.26).add(soft(2.32, .16, 2.12, .05), '#d8791a', 0, 1.75, -3.2).add(soft(1.2, .8, .1, .04), '#2a2c30', 0, 1.35, -4.27).add(soft(2.3, .3, .3, .08), C, 0, .72, -4.25); for (const e of [-1, 1]) { t.add(soft(.05, .75, 1.1, .02), '#10181e', e * 1.15, 2.4, -3.3).add(tube(.09, 1.9), C, e * 1.0, 2.6, -2.0).add(tube(.32, 1.2).rotateX(Math.PI / 2), C, e * .98, .82, -1.7); } axle(-3.5); axle(2.6); axle(3.8);
     const hose = new THREE.CatmullRomCurve3([[-.9, .9, 3], [-1.8, .08, 3.4], [-3.4, .06, 2.2], [-3.2, .06, .2], [-4.8, .06, -.8]].map(p => new THREE.Vector3(...p))); t.add(new THREE.TubeGeometry(hose, 40, .055, 8), '#a8401c'); const tx = 71, tz = 46; at(t.done(), physical({ envMap, envMapIntensity: 1, vertexColors: true, roughness: .3, metalness: .45 }), tx, tz, .35); block(tx, tz, .35, -1.2, 1.2, -4.4, 4.9);
     const bucket = new Merge().add(new THREE.CylinderGeometry(.75, .5, 1.1, 20, 1, true), '#d8421a', 0, .5, 0, 0, 0, 1.25); at(bucket.done(), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 }), 62, 39.5, .6); }
-  return { list, paint, pane, shapes, blades, nearest(x, z, most = 5) { let b = null, d = most; for (const a of list) { if (a.gone) continue; const l = Math.hypot(a.x - x, a.z - z); if (l < d) { d = l; b = a; } } return b; },
+  // Not the one next door, through the wall.
+  const open = (a, x, z, l) => { const s = Math.sin(a.heading), c = Math.cos(a.heading); for (let k = .4; k < l; k += .35) { const p = x + (a.x - x) * k / l, q = z + (a.z - z) * k / l, dx = p - a.x, dz = q - a.z; if (blocked(p, q) && !(Math.abs(dx * c - dz * s) < 1.5 && dx * s + dz * c > a.spec.n - .3 && dx * s + dz * c < a.spec.tz + .3)) return false; } return true; };
+  return { list, paint, pane, shapes, blades, nearest(x, z, most = 5) { let b = null, d = most; for (const a of list) { if (a.gone) continue; const l = Math.hypot(a.x - x, a.z - z); if (l < d && open(a, x, z, l)) { d = l; b = a; } } return b; },
+    /** Nobody parked here: whoever was goes home. */
+    clear(x, z, r) { for (const a of list) if (!a.gone && Math.hypot(a.x - x, a.z - z) < r && Math.hypot(a.home[0] - x, a.home[1] - z) > r) { a.off(); this.park(a, ...a.home); } },
     /** Taken, or put back down somewhere. */
     take(a) { a.gone = true; a.off(); pose(a, false); }, park(a, x, z, heading) { Object.assign(a, { x, z, heading, gone: false }); stop(a); pose(a); } };
 }

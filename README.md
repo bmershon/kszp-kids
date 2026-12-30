@@ -8,7 +8,11 @@ Santa Paula Airport at golden hour, in a golf cart, on a Onewheel or in somebody
 
 The airport layout is real, and so is the weather: if it is raining in Santa Paula, it is raining in the game. What is planned is in [CLAUDE.md](CLAUDE.md).
 
-**Fly things.** Walk or drive up to any airplane or helicopter, in the open hangars or out on the ramp, and press F. There is a Stearman, a J-3 Cub, a Kitfox, a VariEze, an RV-4, 6, 7 and 8, a Cessna 150, 172, 195 and 206, a Cherokee, an AS350, an R44, an R22 and two firefighting helicopters. The aerobatic ones are the airplanes from the [roll simulator](https://github.com/bmershon/arresti-roll-simulator): a Pitts S-1S, a Wolf Pitts, a Super Decathlon, a Sukhoi 26M, a Panzl S-330, two Edge 540s, three Extra 330s and an XA42. Nothing levels itself: it stays the way you leave it.
+**Fly things.** Walk or drive up to any airplane or helicopter, and press F. The Cessnas are out by the riverbed; the good stuff is in the open hangars. There is a Stearman, a J-3 Cub, a Kitfox, a VariEze, an RV-4, 6, 7 and 8, a Cessna 150, 172, 195 and 206, an AS350, an R44, an R22 and two firefighting helicopters. The aerobatic ones are the airplanes from the [roll simulator](https://github.com/bmershon/arresti-roll-simulator): a Pitts S-1S, a Wolf Pitts, a Super Decathlon, a Sukhoi 26M, a Panzl S-330, two Edge 540s, three Extra 330s and an XA42. Nothing levels itself: it stays the way you leave it.
+
+**The hot air balloon.** It is on the south side, next to the riverbed. The up arrow is the burner, which is loud, and the down arrow opens the vent. The wind goes a different way higher up, and that is all the steering there is.
+
+**The water slide.** Also by the riverbed. Climb it with F. Up lies flat, down drags your hands, left and right lean. Too fast into a turn and you go over the side.
 
 **Jobs.** Drive into a light on the ground. They pay in cans. The words are all in [`src/script.js`](src/script.js), so if you live on the field and have a better joke, that is the file.
 
@@ -34,6 +38,7 @@ Open the link and use "Add to Home Screen" to get the smashed can.
 ## What can happen to you
 
 - **Blackouts** leave you somewhere worse each time: on a hangar roof, in the riverbed, on the back of someone else's cart, or in someone else's coveralls. Get a run at the edge of a roof and you can jump to the next one; miss, and you and the cart both go tumbling, face first, and you are out for a good while longer. Then you get a police report to send to your friends.
+- **WASTED** is what it says when you die.
 - **Flip the bird** and the Pitts breaks off its routine to buzz you. Hang on.
 - **People by the hangars** lob beers at you. Keep moving, or wear it. Drive straight at them and some dive, some panic, some flip you off and stand their ground. Hit one and over they go.
 - **People flying RC airplanes** stand on the taxiway and fly over the runway. Ride past and the airplanes come along to buzz you. Drive at the pilot and nobody has the sticks.

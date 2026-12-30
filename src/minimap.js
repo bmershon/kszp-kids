@@ -3,6 +3,7 @@ import { APRONS, BUILDINGS, CORE, GRASS, HANGARS, ROADS, TAXI_LINES } from './ma
 import { paved, roof } from './airport.js';
 import { edge } from './river.js';
 import { LITE } from './quality.js';
+import { LADDER } from './slide.js';
 const X0 = -520, X1 = 450, Z0 = -275, Z1 = 135, W = X1 - X0, H = Z1 - Z0, S = LITE ? 1.5 : 2;
 const DRIVERS = ['Gary', 'Linda', 'Duane', 'Barb', 'Chuck', 'Rhonda', 'Merle', 'Dale'], mph = v => `${Math.round(Math.abs(v) * 2.237)} mph`;
 
@@ -36,7 +37,8 @@ export function makeMinimap(world, COLORS) {
     { const g = pitts.group.position; add('pitts', 'The Pitts', g.x, g.z, '#ff3b30', 4.5, pitts.busy ? 'coming for you' : `aerobatics at ${Math.max(0, Math.round(g.y * 3.28 / 10) * 10)} ft`); }
     { add('stray', 'Wrong Way', stray.x, stray.z, '#ffd23a', 4.5, stray.rolling ? 'landing without looking' : 'in the wrong pattern, dropping coolers', stray.heading); } if (karen.mode) add('karen', 'Airport management', karen.x, karen.z, '#ffa64d', 4, karen.mode === 'chase' ? 'looking for you' : 'giving a sobriety test');
     for (const o of party.others.values()) if (o.s) add('player', o.name, o.x, o.z, COLORS[o.id], 4.5, o.s.flags & 4 ? 'blacked out' : o.s.flags & 16 ? 'falling off a roof' : `${o.s.flags & 8 ? 'getting a ride' : Math.abs(o.s.speed) < .5 ? 'parked' : `${o.s.flags & 1 ? 'driving' : 'on the Onewheel'}, ${mph(o.s.speed)},`} ${where(o.x, o.z, o.y)}${o.s.flags & 2 ? ', finger up' : ''}`, o.heading);
-    for (const a of world.fleet?.list ?? []) if (!a.gone) add('parked', '', a.x, a.z, a.spec.heli ? '#ffd23c' : '#9fd0ff', 2, '', a.heading);
+    for (const a of world.fleet?.list ?? []) if (!a.gone) add('parked', a.spec.balloon ? 'Balloon' : '', a.x, a.z, a.spec.balloon ? '#ff5a3c' : a.spec.heli ? '#ffd23c' : '#9fd0ff', a.spec.balloon ? 4 : 2, '', a.heading);
+    add('slide', 'Water slide', LADDER.x, LADDER.z, '#2fd0c8', 4, '');
     for (const b of world.blips?.() ?? []) add('job', b.name, b.x, b.z, b.target ? '#38d6ff' : b.done ? '#5a8a60' : '#ffb024', b.target ? 6 : 4.5);
     add('you', 'You', ride.x, ride.z, COLORS[Math.max(0, party.slot)], 5, world.me() || `${ride.cart ? 'driving' : 'on the Onewheel'}, ${mph(ride.speed)}, ${where(ride.x, ride.z, ride.y)}`, ride.heading); return { all, crowd };
   }

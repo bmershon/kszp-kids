@@ -1,8 +1,9 @@
-// One Pitts, one closed routine, south of the runway: slow roll, half Cuban, inverted pass, hammerhead,
+// One Pitts, one closed routine, up and down the middle of the riverbed: slow roll, half Cuban, inverted pass, hammerhead,
 // loop, half Cuban, knife edge, hammerhead. Speed is traded for height, and smoke trails behind.
 import * as THREE from 'three';
 
-const R = 50, BASE = 16, Z = 70, FAST = 68, PI = Math.PI;
+const R = 50, BASE = 16, FAST = 68, PI = Math.PI;
+const ALONG = Math.atan(.113), MIDDLE = 175; // the way the riverbed runs, a little off the runway, and how far south the line is at midfield
 const line = len => ({ len }), roll = (a, len) => ({ len, roll: a }), pull = a => ({ len: Math.abs(a) * R, pitch: a }), pivot = { time: 1.9, yaw: PI };
 const cuban = [pull(1.25 * PI), line(30), roll(PI, 40), line(30), pull(PI / 4)]; // finishes 2.83 R further back, so the outbound passes are longer
 const ROUTINE = [
@@ -14,7 +15,7 @@ const ROUTINE = [
 
 /** The whole routine as samples: { t, p, q, v, aileron }. Starts and ends in the same place. */
 export function fly() {
-  const p = new THREE.Vector3(260, BASE, Z), f = new THREE.Vector3(-1, 0, 0), u = new THREE.Vector3(0, 1, 0), r = new THREE.Vector3(), m = new THREE.Matrix4(), out = []; let t = 0;
+  const p = new THREE.Vector3(260, BASE, MIDDLE + 260 * Math.tan(ALONG)), f = new THREE.Vector3(-Math.cos(ALONG), 0, -Math.sin(ALONG)), u = new THREE.Vector3(0, 1, 0), r = new THREE.Vector3(), m = new THREE.Matrix4(), out = []; let t = 0;
   const speed = () => Math.sqrt(Math.max(81, FAST * FAST - 28 * (p.y - BASE)));
   const save = a => { r.crossVectors(f, u); m.makeBasis(r, u, f.clone().negate()); out.push({ t, p: p.clone(), q: new THREE.Quaternion().setFromRotationMatrix(m), v: speed(), aileron: a }); };
   const turn = (axis, a) => { f.applyAxisAngle(axis, a); u.applyAxisAngle(axis, a); f.normalize(); u.addScaledVector(f, -u.dot(f)).normalize(); };

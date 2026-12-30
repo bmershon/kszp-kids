@@ -2,6 +2,7 @@
 // You stand sideways, left foot forward, so your toes point to +x and your head is turned along -z.
 import * as THREE from 'three';
 import { canGeometry } from './cans.js';
+import { canTop, drops, handGeometry, mirror, pillow } from './hands.js';
 import { Merge } from './carts.js';
 import { LITE, physical as material } from './quality.js';
 import { head as headOn } from './shapes.js';
@@ -147,7 +148,7 @@ export function makeRider(envMap, canMaterial, cart) {
   });
   const radius = [[0, .098], [.2, .09], [.42, .07], [.5, .068], [.6, .066], [.8, .061], [1, .066]];
   const P = V(), T = V(), A = V(), B = V(), Q = V(), d = V();
-  const front = V(1, 0, 0), pedals = shoes.map(s => { const c = s.clone(); cart.group.add(c); return c; });
+  const AXIS_Y = V(0, 1, 0), AXIS_Z = V(0, 0, 1), front = V(1, 0, 0), pedals = shoes.map(s => { const c = s.clone(); cart.group.add(c); return c; });
   const wrinkles = s => { // everything about the cloth that does not depend on the pose, worked out once
     const n = ROWS * (AROUND + 1), rest = new Float32Array(n), bunch = new Float32Array(n), worn = new Float32Array(n), size = new Float32Array(n), cos = [], sin = [];
     for (let j = 0; j <= AROUND; j++) { const a = (j % AROUND) / AROUND * 2 * Math.PI; cos.push(Math.cos(a)); sin.push(Math.sin(a)); }
@@ -198,31 +199,20 @@ export function makeRider(envMap, canMaterial, cart) {
   body.add(shirt);
 
   // --- your front arm, and the can you are still working on ---
-  const arm = skin(44, 24, plaid), arm2 = skin(44, 24, plaid), hand2 = new THREE.Group(), hand = new THREE.Group(), flesh = physical({ color: '#c98d6c', roughness: .62, sheen: .3, sheenColor: '#ff9070', bumpMap: gritBump, bumpScale: .12 }); group.add(arm, arm2, hand, hand2);
+  const arm = skin(44, 24, plaid), arm2 = skin(44, 24, plaid), hand2 = new THREE.Group(), hand = new THREE.Group(), flesh = physical({ vertexColors: true, side: THREE.FrontSide, roughness: .6, sheen: .25, sheenColor: '#ff9070' }); group.add(arm, arm2, hand, hand2);
   const beer = add(hand, canGeometry(0), canMaterial); beer.rotation.y = 1.2;
+  // Every can you hold, or are about to, is open and cold.
+  const lidMetal = physical({ vertexColors: true, metalness: .75, roughness: .3 }), dew = physical({ color: '#eef6fb', roughness: .08, transparent: true, opacity: .55, envMapIntensity: 1.6 }), lidShape = canTop(.061), dewShape = drops(.0331, -.045, .036, LITE ? 50 : 150), opened = (can, face) => { add(can, lidShape, lidMetal).rotation.y = face - can.rotation.y; const d = add(can, dewShape, dew); d.castShadow = false; }; opened(beer, .65); opened(cart.beer, 0);
   // In the cart that hand holds a tin of zins instead: same grip, a lid that flips, and a pouch that goes where they go.
-  const tin = new THREE.Group(), lid = new THREE.Group(); hand.add(tin); tin.position.y = .03; { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f6f7'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#1aa39a'; g.beginPath(); g.arc(128, 128, 122, .25, 2.9); g.fill(); g.fillStyle = '#14202a'; g.textAlign = 'center'; g.font = '900 78px Arial, sans-serif'; g.fillText('ZINS', 128, 122); g.fillStyle = '#fff'; g.font = '700 26px Arial, sans-serif'; g.fillText('COOL TAILWIND', 128, 172); g.fillText('6 MG', 128, 206);
+  const linen = physical({ color: '#f3f1ea', roughness: .85, bumpMap: weave, bumpScale: .2 }), tin = new THREE.Group(), lid = new THREE.Group(); hand.add(tin); tin.position.y = .03; { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f4f6f7'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#1aa39a'; g.beginPath(); g.arc(128, 128, 122, .25, 2.9); g.fill(); g.fillStyle = '#14202a'; g.textAlign = 'center'; g.font = '900 78px Arial, sans-serif'; g.fillText('ZINS', 128, 122); g.fillStyle = '#fff'; g.font = '700 26px Arial, sans-serif'; g.fillText('COOL TAILWIND', 128, 172); g.fillText('6 MG', 128, 206);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const white = physical({ color: '#eceff0', roughness: .35, clearcoat: .4 }), face = physical({ map: t, roughness: .35, clearcoat: .4 });
-    add(tin, new THREE.CylinderGeometry(.034, .034, .014, 40, 1, true), white); add(tin, new THREE.CircleGeometry(.034, 40).rotateX(-Math.PI / 2), white, 0, -.006, 0); for (let i = 0; i < 9; i++) add(tin, new THREE.CapsuleGeometry(.004, .012, 4, 8).rotateZ(Math.PI / 2), white, .021 * Math.cos(i * .7), 0, .021 * Math.sin(i * .7)).rotation.y = -i * .7;
+    { const w = new THREE.CylinderGeometry(.034, .034, .014, 144, 1, true), P = w.attributes.position; for (let i = 0; i < P.count; i++) { const k = i % 145 % 144 % 3 ? 1 : .984; P.setX(i, P.getX(i) * k); P.setZ(i, P.getZ(i) * k); } w.computeVertexNormals(); add(tin, w, white); add(tin, new THREE.TorusGeometry(.0338, .0007, 6, 48).rotateX(Math.PI / 2), white, 0, .0068, 0); } /* ribbed round the edge */ add(tin, new THREE.CircleGeometry(.034, 40).rotateX(-Math.PI / 2), white, 0, -.006, 0); for (let i = 0; i < 11; i++) { const a = i * .571, q = add(tin, pillow(), linen, .0195 * Math.cos(a), .0005 + .0012 * (i % 2), .0195 * Math.sin(a)); q.rotation.set(.22, -a, 0, 'YXZ'); }
     lid.position.set(0, .008, -.034); tin.add(lid); add(lid, new THREE.CylinderGeometry(.0345, .0345, .008, 40, 1, true), white, 0, .003, .034); add(lid, new THREE.CircleGeometry(.0345, 40).rotateX(-Math.PI / 2), face, 0, .007, .034); }
-  const pouch = add(group, new THREE.CapsuleGeometry(.0055, .014, 6, 12).rotateZ(Math.PI / 2), physical({ color: '#ffffff', roughness: .7 })), grip = new THREE.Group(); group.add(grip);
-  const palm = add(hand, new THREE.SphereGeometry(.045, 20, 14), flesh, .002, -.006, .045); palm.scale.set(.72, .88, .36);
-  for (let i = 0; i < 4; i++) { // fingers round the far side, thumb round the near one
-    const y = .03 - .0215 * i, r = .0098 - .0006 * i, pts = []; for (let k = 0; k <= 8; k++) { const a = Math.PI / 2 + .55 + k / 8 * (2.35 - .12 * i), q = .041 + .003 * Math.sin(k * 1.6); pts.push(V(q * Math.cos(a), y - .004 * k / 8, q * Math.sin(a))); }
-    add(hand, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, r, 10), flesh); add(hand, new THREE.SphereGeometry(r, 12, 10), flesh, pts[8].x, pts[8].y, pts[8].z);
-  }
-  { const pts = []; for (let k = 0; k <= 6; k++) { const a = Math.PI / 2 - .3 - k / 6 * 1.35; pts.push(V(.043 * Math.cos(a), .0 + .036 * k / 6, .043 * Math.sin(a))); } add(hand, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, .0098, 10), flesh); add(hand, new THREE.SphereGeometry(.0098, 12, 10), flesh, pts[6].x, pts[6].y, pts[6].z); }
-  { // the other hand has one thing to say; you see the palm side, everyone else gets the back.
-    // Points are written for a left hand and mirrored: it is your right, so the thumb is on the right.
-    const bone = (points, r) => { points = points.map(([x, y, z]) => [-x, y, z]); add(hand2, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => V(...p))), 20, r, 12), flesh); for (const p of [points[0], points.at(-1)]) add(hand2, new THREE.SphereGeometry(r, 14, 10), flesh, ...p); };
-    add(hand2, new THREE.SphereGeometry(.045, 22, 16), flesh, 0, -.005, 0).scale.set(.98, 1.08, .42);
-    for (const [x, y, r] of [[-.032, .036, .0098], [.013, .041, .0104], [.033, .034, .0088]]) bone([[x, y - .006, -.004], [x, y + .018, .004], [x, y + .017, .024], [x, y - .004, .033], [x, y - .02, .024]], r);
-    bone([[-.01, .034, -.004], [-.0105, .07, -.003], [-.011, .098, -.004], [-.011, .122, -.002]], .0106); // that one
-    bone([[-.042, -.02, .008], [-.045, .004, .026], [-.024, .014, .041], [.002, .013, .043]], .0115);
-  }
-  for (const c of hand.children) if (c !== beer && c !== tin) grip.add(c.clone()); // a hand for the steering wheel
-  // Your right hand round the beer from the cup holder: the same hand, mirrored, with a can that is not.
-  const hand3 = new THREE.Group(), mirrored = new THREE.Group(), cold = add(hand3, canGeometry(0), canMaterial, 0, -.03, 0); mirrored.scale.x = -1; for (const c of grip.children) mirrored.add(c.clone()); hand3.add(mirrored); group.add(hand3); hand3.visible = false; cold.rotation.y = -.35 - HOLD;
+  const hand4 = new THREE.Group(), pouch = add(hand4, pillow(), linen), grip = new THREE.Group(); group.add(grip, hand4); pouch.rotation.set(0, .4, .15);
+  // Five hands (hands.js): left round a can, left under a tin, right on the wheel, right with a pouch, and right with one thing to say. The can one, mirrored, takes the beer from the cup holder.
+  const canShape = handGeometry('can'), canHand = add(hand, canShape, flesh), tinHand = add(hand, handGeometry('tin'), flesh); add(grip, mirror(handGeometry('wheel')), flesh); add(hand4, mirror(handGeometry('pinch')), flesh); add(hand2, mirror(handGeometry('point')), flesh);
+  const hand3 = new THREE.Group(), cold = add(hand3, canGeometry(0), canMaterial), around = add(hand3, mirror(canShape), flesh); group.add(hand3); hand3.visible = hand4.visible = false; cold.rotation.y = -.35 - HOLD; opened(cold, -HOLD);
+  const CUFF = { can: [-.004, -.027, .086], tin: [0, -.003, .106], wheel: [.003, -.034, .070], pinch: [.005, .049, .12], point: [0, -.068, .0015] }, cuff = (g, k, m = 1) => wrist.set(CUFF[k][0] * m, CUFF[k][1], CUFF[k][2]).applyQuaternion(g.quaternion).add(g.position), SPIN = new THREE.Quaternion();
   // Waking up in somebody's orange coveralls.
   let felt = null; const plain = [plaid.map, denim.map];
   function dress(odd) { felt ??= texture(128, [5, 5], true, () => { const v = .8 + .3 * grit(); return [196 * v, 112 * v, 40 * v]; }); plaid.map = odd ? felt : plain[0]; denim.map = odd ? felt : plain[1]; }
@@ -268,9 +258,9 @@ export function makeRider(envMap, canMaterial, cart) {
   const hip = V(), knee = V(), ankle = V(), pole = V(), axis = V(), eye = V();
   /** Pose for this moment. Returns where your eyes are, in the rider's own space. */
   function update({ speed, lean, roll, jolt = 0, sip = 0, flip = 0, narrow = 1, beer: drinking = -1, cart: driving = false, aboard = null, walk = null, foot = null, chase = false, glance = 0 }, t, dt) {
-    seen = chase; trunk.visible = noggin.visible = chase && !walk; if (chase) noggin.rotation.set(0, THREE.MathUtils.clamp(glance, -1.1, 1.1), 0); if (foot) return afoot(foot, { sip, flip, narrow }, t);
+    hand4.visible = false; canHand.visible = !!foot || !(driving || walk); tinHand.visible = !canHand.visible; seen = chase; trunk.visible = noggin.visible = chase && !walk; if (chase) noggin.rotation.set(0, THREE.MathUtils.clamp(glance, -1.1, 1.1), 0); if (foot) return afoot(foot, { sip, flip, narrow }, t);
     driving ||= !!walk; seated = driving; for (const c of cart.group.children) if (!pedals.includes(c)) c.visible = !aboard && !walk;
-    board.visible = beer.visible = under.visible = !driving; cart.group.visible = tin.visible = driving; hand3.visible = driving && drinking >= 0; grip.visible = driving && flip < .01 && !hand3.visible; pouch.visible = false;
+    board.visible = beer.visible = under.visible = !driving; cart.group.visible = tin.visible = driving; hand3.visible = driving && drinking >= 0; grip.visible = driving && flip < .01 && !hand3.visible;
     if (walk) return stroll(walk, t);
     if (driving) return drive({ aboard, speed, roll, jolt, sip, flip, narrow, drinking }, t, dt);
     arm.visible = hand.visible = true; front.set(1, 0, 0); body.scale.setScalar(1);
@@ -293,28 +283,28 @@ export function makeRider(envMap, canMaterial, cart) {
     eye.set(body.position.x + .2, body.position.y + .72, body.position.z + .1); if (chase) return posed({ roll, lean, sip, flip, jolt }, t);
     hand.position.set(eye.x - .27 - .03 * roll, eye.y - .44 + .012 * Math.sin(t * 2.3) + .03 * jolt, eye.z - .4 + .03 * lean).lerp(d.set(eye.x - .015, eye.y - .13, eye.z - .125), sip);
     hand.rotation.set(1.15 * sip + .12 * lean, -.95 + .3 * sip, .22 * roll + .1 * Math.sin(t * 1.1) * (1 - sip) + .15 * jolt);
-    wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); shoulder.set(eye.x - .24, eye.y - .3, eye.z + .12); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x -= .1; poseArm(arm);
+    cuff(hand, tinHand.visible ? 'tin' : 'can'); shoulder.set(eye.x - .24, eye.y - .3, eye.z + .12); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x -= .1; poseArm(arm);
     arm2.visible = hand2.visible = flip > .01;
     if (flip > .01) {
       hand2.position.set(eye.x + .2 * narrow, eye.y - .62 + .46 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip);
-      wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); shoulder.set(eye.x + .24, eye.y - .42, eye.z + .14); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .24; elbow.x += .08; poseArm(arm2);
+      cuff(hand2, 'point'); shoulder.set(eye.x + .24, eye.y - .42, eye.z + .14); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .24; elbow.x += .08; poseArm(arm2);
     }
     return eye;
   }
   /** On the board, seen from behind: side on, one arm out in front with the beer in it, the other out behind for luck. */
   function posed({ roll, lean, sip, flip, jolt }, t) {
     const yaw = -.8 + .25 * roll; hips.copy(body.position); neck.set(hips.x + .05 - .1 * roll, hips.y + .47, hips.z - .07 - .05 * lean); poseTrunk(-1.45, yaw); noggin.position.set(neck.x + .01, neck.y + .2, neck.z - .025); noggin.rotation.x = -.08; noggin.rotation.z = -.1 * roll;
-    const bal = .05 * Math.sin(t * 2.1) + .3 * jolt; hand.position.set(neck.x - .3 - .12 * roll, neck.y - .3 + .1 * roll + bal, neck.z - .46).lerp(d.set(noggin.position.x - .02, noggin.position.y - .07, noggin.position.z - .17), sip); hand.rotation.set(1.15 * sip, -.5, .2 * roll); wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); joint(-1, yaw); bent(arm);
-    const up = flip > .01; arm2.visible = true; hand2.visible = up; grip.visible = !up; joint(1, yaw); if (up) { hand2.position.set(neck.x + .34, neck.y - .2 + .42 * flip, neck.z - .06); hand2.rotation.set(-.1, -.3, -.1 + .07 * Math.sin(t * 9)); wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); } else { grip.position.set(neck.x + .2 + .1 * roll, neck.y - .36 - .12 * roll - bal, neck.z + .48); grip.rotation.set(.2, 2.6, 0); wrist.set(-.005, -.03, .075).applyEuler(grip.rotation).add(grip.position); } bent(arm2, .1); return eye;
+    const bal = .05 * Math.sin(t * 2.1) + .3 * jolt; hand.position.set(neck.x - .3 - .12 * roll, neck.y - .3 + .1 * roll + bal, neck.z - .46).lerp(d.set(noggin.position.x - .02, noggin.position.y - .07, noggin.position.z - .17), sip); hand.rotation.set(1.15 * sip, -.5, .2 * roll); cuff(hand, tinHand.visible ? 'tin' : 'can'); joint(-1, yaw); bent(arm);
+    const up = flip > .01; arm2.visible = true; hand2.visible = up; grip.visible = !up; joint(1, yaw); if (up) { hand2.position.set(neck.x + .34, neck.y - .2 + .42 * flip, neck.z - .06); hand2.rotation.set(-.1, -.3, -.1 + .07 * Math.sin(t * 9)); cuff(hand2, 'point'); } else { grip.position.set(neck.x + .2 + .1 * roll, neck.y - .36 - .12 * roll - bal, neck.z + .48); grip.rotation.set(.2, 2.6, 0); cuff(grip, 'wheel'); } bent(arm2, .1); return eye;
   }
   /** On your own two feet. foot: { far, pace }: how far you have gone, and how fast, in m/s. */
   function afoot({ far, pace }, { sip, flip, narrow }, t) {
-    for (const m of [grip, hand2, hand3, arm2]) m.visible = false; cart.group.position.set(0, 0, 0); cart.group.rotation.set(0, 0, 0); cart.group.visible = true; for (const c of cart.group.children) c.visible = pedals.includes(c); tin.visible = board.visible = pouch.visible = false; arm.visible = hand.visible = beer.visible = under.visible = true;
+    for (const m of [grip, hand2, hand3, arm2]) m.visible = false; cart.group.position.set(0, 0, 0); cart.group.rotation.set(0, 0, 0); cart.group.visible = true; for (const c of cart.group.children) c.visible = pedals.includes(c); tin.visible = board.visible = false; arm.visible = hand.visible = beer.visible = under.visible = true;
     const go = Math.min(1, Math.abs(pace) / 1.4), run = THREE.MathUtils.smoothstep(Math.abs(pace), 2, 4.5), step = far * (4.1 - 1.5 * run), bob = go * (.02 + .03 * run) * Math.abs(Math.sin(step)), tip = .16 * run + .03 * go; front.set(0, .1, -1).normalize(); hips.set(.02 * Math.sin(step) * go, .95 + bob, .02); body.position.copy(hips); body.rotation.set(0, Math.PI / 2, 0); body.scale.setScalar(.95);
     legs.forEach((leg, i) => { const a = step + i * Math.PI, z = go * (.26 + .22 * run) * Math.sin(a), y = go * (.09 + .2 * run) * Math.max(0, Math.cos(a)), x = leg.s * .09; pedals[i].position.set(x, y + .005, z - .02); pedals[i].rotation.set(0, Math.PI / 2 - leg.s * .15, 0); hip.set(hips.x + leg.s * .09, hips.y - .03, hips.z); ankle.set(x, y + .1, z + .04); axis.copy(ankle).sub(hip); const D = Math.min(axis.length(), THIGH + SHIN - .003); axis.normalize(); ankle.copy(hip).addScaledVector(axis, D); const along = (THIGH ** 2 - SHIN ** 2 + D * D) / (2 * D), out = Math.sqrt(Math.max(0, THIGH ** 2 - along ** 2)); pole.set(0, 0, -1).addScaledVector(axis, axis.z).normalize(); knee.copy(hip).addScaledVector(axis, along).addScaledVector(pole, out); poseLeg(leg, hip, knee, ankle); });
     neck.set(hips.x * .4, hips.y + .5, hips.z - .02 - tip); eye.set(hips.x * .5, hips.y + .72, hips.z - .12 - tip); if (seen) { poseTrunk(.12 * Math.sin(step) * go, -.1 * Math.sin(step) * go); noggin.position.set(neck.x, neck.y + .2, neck.z - .03); noggin.rotation.x = -.06; }
-    if (seen) hand.position.set(neck.x - .24, neck.y - .32 + bob, neck.z - .34); else hand.position.set(eye.x - .27, eye.y - .44 + .012 * Math.sin(t * 2.3) + bob, eye.z - .4); hand.position.lerp(d.set(eye.x - .015, eye.y - .13, eye.z - .125), sip); hand.rotation.set(1.15 * sip, -.95 + .3 * sip, .08 * Math.sin(t * 1.1)); wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); if (seen) joint(-1, 0); else shoulder.set(eye.x - .24, eye.y - .3, eye.z + .12); bent(arm, .15, -.08);
-    const up = flip > .01; if (seen || up) { arm2.visible = true; if (seen) joint(1, 0); else shoulder.set(eye.x + .24, eye.y - .42, eye.z + .14); if (up) { hand2.visible = true; hand2.position.set(eye.x + .2 * (seen ? 1 : narrow), eye.y - .62 + .46 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip); wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); } else { const s = Math.sin(step) * go * (.22 + .16 * run); grip.visible = true; grip.position.set(neck.x + .29, neck.y - .56 + run * .24 + .2 * Math.abs(s), neck.z - .02 - s); grip.rotation.set(-1.2 + run, .5, 0); wrist.set(-.005, -.03, .075).applyEuler(grip.rotation).add(grip.position); } bent(arm2, .08, .06); }
+    if (seen) hand.position.set(neck.x - .24, neck.y - .32 + bob, neck.z - .34); else hand.position.set(eye.x - .27, eye.y - .44 + .012 * Math.sin(t * 2.3) + bob, eye.z - .4); hand.position.lerp(d.set(eye.x - .015, eye.y - .13, eye.z - .125), sip); hand.rotation.set(1.15 * sip, -.95 + .3 * sip, .08 * Math.sin(t * 1.1)); cuff(hand, tinHand.visible ? 'tin' : 'can'); if (seen) joint(-1, 0); else shoulder.set(eye.x - .24, eye.y - .3, eye.z + .12); bent(arm, .15, -.08);
+    const up = flip > .01; if (seen || up) { arm2.visible = true; if (seen) joint(1, 0); else shoulder.set(eye.x + .24, eye.y - .42, eye.z + .14); if (up) { hand2.visible = true; hand2.position.set(eye.x + .2 * (seen ? 1 : narrow), eye.y - .62 + .46 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip); cuff(hand2, 'point'); } else { const s = Math.sin(step) * go * (.22 + .16 * run); grip.visible = true; grip.position.set(neck.x + .29, neck.y - .56 + run * .24 + .2 * Math.abs(s), neck.z - .02 - s); grip.rotation.set(-1.2 + run, .5, 0); cuff(grip, 'wheel'); } bent(arm2, .08, .06); }
     group.updateMatrixWorld(true); return eye;
   }
   /** On foot, looking down at your own shoes. walk: { far, moving }. */
@@ -340,17 +330,21 @@ export function makeRider(envMap, canMaterial, cart) {
     // Tin up, lid open, one out, lid shut.
     const open = THREE.MathUtils.smoothstep(sip, .35, .8); lid.rotation.x = -1.9 * open;
     hand.position.set(eye.x - .24, eye.y - .37 + .01 * Math.sin(t * 2.3), eye.z - .36).lerp(d.set(eye.x - .07, eye.y - .16, eye.z - .27), sip); hand.rotation.set(.35 + .35 * sip, -.95 + .25 * sip, .08 * Math.sin(t * 1.1) * (1 - sip));
-    popped = sip > .97 ? popped + dt : 0; if (popped > 0) { const k = Math.min(1, popped / .75); pouch.visible = k < 1; d.set(0, .035, 0).applyEuler(hand.rotation).add(hand.position); pouch.position.copy(d).lerp(Q.set(eye.x, eye.y - .1, eye.z - .06), k * k); pouch.position.y += .05 * Math.sin(Math.PI * k); pouch.rotation.set(t * 7, t * 4, 0); }
-    wrist.set(-.005, -.03, .075).applyEuler(hand.rotation).add(hand.position); shoulder.set(eye.x - .22, eye.y - .32, eye.z + .14); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .15; elbow.x -= .1; poseArm(arm);
+    popped = sip > .97 ? popped + dt : 0;
+    cuff(hand, tinHand.visible ? 'tin' : 'can'); shoulder.set(eye.x - .22, eye.y - .32, eye.z + .14); elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .15; elbow.x -= .1; poseArm(arm);
     arm.visible = hand.visible = true; hand2.visible = flip > .01; if (aboard) grip.visible = false; arm2.visible = !aboard || hand2.visible || hand3.visible; shoulder.set(eye.x + .22, eye.y - .32, eye.z + .14);
-    if (flip > .01) { hand2.position.set(eye.x + .2 * narrow, eye.y - .5 + .36 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip); wrist.set(0, -.05, .004).applyEuler(hand2.rotation).add(hand2.position); }
-    else { const a = .35 + 1.5 * roll; grip.position.set(.17 * Math.cos(a), .17 * Math.sin(a), 0).applyEuler(cart.wheel.parent.rotation).add(cart.wheel.parent.position); grip.rotation.set(-.9, .9, -.5 + roll); grip.scale.setScalar(.95); wrist.set(-.005, -.03, .075).applyEuler(grip.rotation).add(grip.position); }
+    if (flip > .01) { hand2.position.set(eye.x + .2 * narrow, eye.y - .5 + .36 * flip, eye.z - .3 - .12 * flip); hand2.rotation.set(-.12, -.18, -.08 + .07 * Math.sin(t * 9) * flip); cuff(hand2, 'point'); }
+    else { const a = .35 + 1.5 * roll; grip.position.set(.17 * Math.cos(a), .17 * Math.sin(a), 0).applyEuler(cart.wheel.parent.rotation).add(cart.wheel.parent.position); grip.quaternion.setFromEuler(cart.wheel.parent.rotation).multiply(SPIN.setFromAxisAngle(AXIS_Z, a)).multiply(SPIN.setFromAxisAngle(AXIS_Y, .22)); /* palm on your side of the rim, fingers over the outside and round behind it, thumb hooked round the inside */ cuff(grip, 'wheel'); }
     const held = drinking > .5 && drinking < 3.3; cart.beer.visible = !held; cold.visible = held;
     if (drinking >= 0) { // off the wheel, round the can, up, three gulps, and back in its hole
       const s = THREE.MathUtils.smoothstep, reach = s(drinking, 0, .45) * (1 - s(drinking, 3.35, 3.8)), lift = s(drinking, .55, .75) * (1 - s(drinking, 3.05, 3.25)), up = s(drinking, .65, 1.25) * (1 - s(drinking, 2.6, 3.15));
       hand3.position.copy(cart.beer.position).add(cart.holder.position).applyEuler(cart.group.rotation).add(cart.group.position); hand3.position.y += .03 + .07 * lift;
       hand3.position.lerp(d.set(eye.x + .015, eye.y - .13, eye.z - .125), up).lerp(grip.position, 1 - reach);
-      hand3.rotation.set(1.15 * up, HOLD * (1 - .5 * up), -.05 * roll * (1 - up)); wrist.set(.005, -.03, .075).applyEuler(hand3.rotation).add(hand3.position);
+      hand3.rotation.set(1.15 * up, HOLD * (1 - .5 * up), -.05 * roll * (1 - up)); hand3.quaternion.slerp(grip.quaternion, 1 - reach); cuff(hand3, 'can', -1);
+    } else if (popped > 0 && popped < 1.5 && flip < .01 && !aboard) { // over to the tin, pinch one, up under the lip, back to the wheel
+      const s = THREE.MathUtils.smoothstep, over = s(popped, 0, .38), up = s(popped, .52, 1), home = s(popped, 1.08, 1.5); grip.visible = false; hand4.visible = true; pouch.visible = popped > .36 && popped < 1.04;
+      d.set(.006, .038, .012).applyQuaternion(hand.quaternion).add(hand.position); hand4.position.lerpVectors(grip.position, d, over).lerp(Q.set(eye.x + .008, eye.y - .1, eye.z - .115), up).lerp(grip.position, home); hand4.position.y += .05 * Math.sin(Math.PI * over) * (1 - up);
+      hand4.rotation.set(-.15 + 1.1 * up, .95 - .35 * up, -.2 * (1 - up)); hand4.quaternion.slerp(grip.quaternion, Math.max(1 - over, home)); cuff(hand4, 'pinch');
     }
     elbow.copy(shoulder).add(wrist).multiplyScalar(.5); elbow.y -= .16; elbow.x += .1; poseArm(arm2); if (seen) { hips.set(-.27, .9 + shakeY, .3); neck.set(-.27 - .06 * roll, 1.37 + shakeY, .27); poseTrunk(0, .12 * roll); noggin.position.set(neck.x - .01 * roll, neck.y + .2, neck.z - .03); noggin.rotation.x = .02; noggin.rotation.z = .1 * roll; } group.updateMatrixWorld(true);
     return eye;
@@ -365,8 +359,8 @@ export function makeRider(envMap, canMaterial, cart) {
     if (name === 'right') return hand2.visible ? out.copy(hand2.position).add(d.set(.13, 0, 0)) : driving ? out.copy(grip.position).add(d.set(.1, .08, 0)) : out.set(eye.x + .25, eye.y - .3, eye.z - .42);
     return driving ? out.set(.12, .75, -.6) : out.set(0, .25, name === 'board' ? -.55 : -.2);
   }
-  const flesh1 = hand.children.filter(c => c !== beer && c !== tin), tinParts = []; tin.traverse(m => { if (m.isMesh && m.geometry.type !== 'CapsuleGeometry') tinParts.push(m); });
-  const fingers = [...hand2.children], wheelHand = [...grip.children], holding = [...mirrored.children];
+  const flesh1 = [canHand], tinParts = []; tin.traverse(m => { if (m.isMesh && m.material !== linen) tinParts.push(m); });
+  const fingers = [...hand2.children], wheelHand = [...grip.children], holding = [around];
   /** What you can click, and what each one does. An empty hand says hello; a hand with something in it uses it, unless it is your only one. */
   function things() {
     const driving = seated, list = driving ? [{ name: 'zin', meshes: tinParts }, cold.visible && hand3.visible ? { name: 'sip', meshes: [cold] } : { name: 'sip', meshes: [cart.beer] }] : [{ name: 'sip', meshes: [beer] }, { name: 'hello', meshes: flesh1 }];
