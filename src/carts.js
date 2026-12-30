@@ -9,9 +9,9 @@ import { chest, head } from './shapes.js';
 const TOP = 11, S = 4, X0 = -500, Z0 = -190, W = 265, H = 76; // metres per second; and the 4 m grid they plan on
 const at = i => [X0 + (i % W) * S, Z0 + Math.floor(i / W) * S];
 
-export function makeRoutes(avoid) {
+export function makeRoutes(avoid, gap = 2.3) {
   const known = new Uint8Array((W * S + 1) * (H * S + 1)); // asked often, so remembered by the metre
-  const clear = (x, z) => { x = Math.round(x); z = Math.round(z); const i = (z - Z0) * (W * S + 1) + x - X0; if (!known[i]) known[i] = paved(x, z) && !blocked(x, z, 2.3) && !avoid.some(a => Math.hypot(a[0] - x, a[1] - z) < 3.3) ? 2 : 1; return known[i] === 2; };
+  const clear = (x, z) => { x = Math.round(x); z = Math.round(z); const i = (z - Z0) * (W * S + 1) + x - X0; if (!known[i]) known[i] = paved(x, z) && !blocked(x, z, gap) && !avoid.some(a => Math.hypot(a[0] - x, a[1] - z) < 3.3) ? 2 : 1; return known[i] === 2; };
   const open = Array.from({ length: W * H }, (_, i) => clear(...at(i))), area = new Int32Array(W * H); let best = 0, size = 0;
   const around = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   const next = (i, f) => { const x = i % W, z = Math.floor(i / W); for (const [a, b] of around) { const c = x + a, d = z + b, j = d * W + c; if (c < 0 || d < 0 || c >= W || d >= H || !open[j] || (a && b && (!open[z * W + c] || !open[d * W + x]))) continue; f(j, a && b ? 1.414 : 1); } };
@@ -54,7 +54,7 @@ function person(m, x, big, driving, l = m, r = m) {
   m.add(chest, coat, x, y + .3, z, .1, 0, 0, .2 * fat, .33, .17 * fat); if (big) m.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', x, y + .17, z, Math.PI / 2, 0, 0, 1, .9, 1).add(soft(.08, .07, .03, .008), '#d9b440', x, y + .17, z - .23);
   else m.add(new THREE.TorusGeometry(.1, .045, 8, 18), '#d8c9a8', x, y + .56, z, Math.PI / 2);
   for (const s of [-1, 1]) { limb(m, [x + s * .1, y + .08, z - .05], [x + s * .12, y + .1, z - .42], .075, big ? '#8a7a5c' : '#3a4a66'); limb(m, [x + s * .12, y + .08, z - .44], [x + s * .12, y - .28, z - .5], .06, big ? '#8a7a5c' : '#3a4a66'); m.add(soft(.11, .1, .26, .03), '#1a1512', x + s * .12, y - .36, z - .56); }
-  head(m, { skin, big, coat }, x, y + .74, z - .02);
+  head(m, { skin, big, coat }, x, y + .7, z - .02);
   const arm = (m, s, hand) => { const e = [x + s * .27 * fat, y + .3, z - .12]; limb(m, [x + s * .19 * fat, y + .5, z], e, .058, coat); limb(m, e, hand, .05, coat); m.add(ball, skin, ...hand, 0, 0, 0, .048); };
   arm(r, 1, driving ? [x + .12, y + .28, z - .47] : [x + .3, y + .95, z - .1]);
   arm(l, -1, [x - .3, y + .62, z - .3]); l.add(canGeometry(0, false), '#c3cad2', x - .3, y + .67, z - .33, .2, 0, .2).add(tube(.0335, .05), '#17479a', x - .3, y + .67, z - .33, .2, 0, .2);

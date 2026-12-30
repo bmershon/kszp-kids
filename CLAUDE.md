@@ -64,6 +64,14 @@ Version 2.2.0, also December 29, and it overrides anything that disagrees:
 - **WASTED** (`wasted` in `src/main.js`) when you die, not for Space or the sobriety test.
 - **`RULES.md`** is his list of things to add in batches. "Do the rules" means do everything under New, then move it to Done with the version.
 
+Version 2.3.0, still December 29, and it overrides anything that disagrees:
+
+- **You do not fly airplanes or helicopters any more; they take you for a scripted ride** (he asked, to keep the controls simple). One routine per type in `RIDES` in `src/script.js`, worked out by `src/tours.js` as you get in and played back by `play` in `src/flight.js`. The old flight physics, the helicopter controls and the flip, up, down and drop buttons are gone (they are in 2.2.0 in git). **The balloon is still yours to fly.** Aerobatics go down the riverbed.
+- **Airplane rides only from the fuel pump** (he asked, with a picture of the transient ramp): `src/taxi.js` brings airplanes out of their hangars to three spots in front of the cafe, where they wait and then go home. The ramp has the T marks, TRANSIENT and the red line from his picture. Where the pump really is, is a guess. Helicopters do not taxi, so they give rides from where they stand.
+- After a ride you are back where you got in, with your cart.
+- The rings are gone from the jobs; the airplane and helicopter jobs are now rides, and the fire helicopter goes to the fire by itself.
+- Necks are shorter, and the loading pictures were taken again.
+
 Still to do: Stearmans and a Cub flying by themselves, riding by itself, scanned textures, inside jokes from people who are really there.
 
 ## The airport

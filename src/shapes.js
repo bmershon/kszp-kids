@@ -73,7 +73,7 @@ const lens = shaped(new THREE.SphereGeometry(1, 14, 10), v => { const d = v.y < 
 /** Adds a head to a Merge, its middle at x, y, z, facing -z. */
 const LIDS = ['#20304c', '#7d2a22', '#d8d2c2', '#35502f', '#c07a1c'];
 export function head(m, { skin = '#c98d6c', big = false, hat = 'cap', hair = '#4a3020', shades = true, coat = '#b3161a' }, x = 0, y = 0, z = 0) {
-  const lid = LIDS[[...coat].reduce((n, c) => n + c.charCodeAt(0), 0) % 5]; m.add(skull, skin, x, y, z).add(new THREE.CylinderGeometry(.046, .06, .15, 14), skin, x, y - .15, z + .025); for (const s of [-1, 1]) m.add(new THREE.SphereGeometry(1, 10, 8), skin, x + s * .086, y - .004, z + .012, 0, s * .4, 0, .012, .03, .019);
+  const lid = LIDS[[...coat].reduce((n, c) => n + c.charCodeAt(0), 0) % 5]; m.add(skull, skin, x, y, z).add(new THREE.CylinderGeometry(.054, .078, .15, 16), skin, x, y - .15, z + .025); for (const s of [-1, 1]) m.add(new THREE.SphereGeometry(1, 10, 8), skin, x + s * .086, y - .004, z + .012, 0, s * .4, 0, .012, .03, .019);
   if (hat !== 'none') m.add(locks, big ? '#8f8981' : hair, x, y + .008, z + .008);
   if (big) { m.add(beard, '#968f86', x, y + .004, z); for (const s of [-1, 1]) m.add(new THREE.SphereGeometry(1, 10, 8), '#a09a91', x + s * .026, y - .047, z - .112, 0, 0, s * -.35, .032, .012, .014); }
   if (shades) { for (const s of [-1, 1]) m.add(lens, '#08090c', x + s * .034, y + .012, z - .101, .08, s * -.2).add(new THREE.BoxGeometry(.004, .005, .1), '#b9975a', x + s * .079, y + .024, z - .05, 0, s * .1); m.add(new THREE.BoxGeometry(.058, .004, .004), '#b9975a', x, y + .031, z - .105); }

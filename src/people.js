@@ -15,7 +15,7 @@ export function figure({ coat, legs = '#3a4a66', big = false, vest = false, hat 
   m.add(chest, coat, 0, 1.22, 0, 0, 0, 0, .2 * fat, .34, .155 * fat).add(ball, legs, 0, .95, 0, 0, 0, 0, .17, .12, .14);
   if (big) m.add(new THREE.TorusGeometry(.235, .028, 8, 24), '#17120f', 0, 1.06, 0, Math.PI / 2, 0, 0, 1, .82, 1).add(soft(.08, .07, .03, .008), '#d9b440', 0, 1.06, -.2);
   if (vest) { m.add(chest, '#c8f000', 0, 1.23, 0, 0, 0, 0, .214, .315, .169); for (const y of [1.12, 1.27]) m.add(new THREE.TorusGeometry(.2, .016, 6, 24), '#e9eef0', 0, y, 0, Math.PI / 2, 0, 0, 1, .8, 1); }
-  head(m, { skin, big, hat: hat || 'hair', hair, coat }, 0, 1.68, -.02); if (!hat) m.add(ball, hair, 0, 1.75, .02, 0, 0, 0, .112, .08, .122); // that haircut
+  head(m, { skin, big, hat: hat || 'hair', hair, coat }, 0, 1.645, -.02); if (!hat) m.add(ball, hair, 0, 1.715, .02, 0, 0, 0, .112, .08, .122); // that haircut
   limb(m, [-.2 * fat, 1.43, 0], [-.29 * fat, 1.18, -.06], .056, coat); limb(m, [-.29 * fat, 1.18, -.06], [-.2, 1.2, -.3], .048, coat); m.add(ball, skin, -.2, 1.21, -.33, 0, 0, 0, .046);
   if (beer) m.add(canGeometry(0, false), '#c3cad2', -.2, 1.25, -.35, .1);
   else if (rc) { m.add(soft(.32, .19, .055, .02), '#2b2e35', .02, 1.2, -.42, -.7, .3).add(soft(.12, .05, .01, .004), '#9fd0c0', .02, 1.2, -.44, -.7, .3); for (const s of [-.08, .12]) limb(m, [s, 1.24, -.41 - s * .3], [s, 1.29, -.4 - s * .3], .007, '#d5d8da'); limb(m, [.02, 1.26, -.5], [.02, 1.6, -.74], .005, '#d5d8da'); } // a transmitter, aerial out

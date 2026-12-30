@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-version="2.2.0">
+<html lang="en" data-version="2.3.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -14,7 +14,7 @@
 <script>
 // Browsers keep files for ten minutes, so each version asks for its own copies: every address ends in ?v= and the version at the top of this page.
 // A new file in src/ goes in this list.
-{ const v = '?v=' + document.documentElement.dataset.version, files = 'main quality map airport cans carts rider hands river field pitts airframe aerobatics hints reach tilt sound tip report radio karen wrongway people rc wreck party pete minimap truck net weather look style ground shapes model monoplanes decathlon wolf aerobats fleet flight balloon slide drive marks chase jobs script reply'.split(' ');
+{ const v = '?v=' + document.documentElement.dataset.version, files = 'main quality map airport cans carts rider hands river field pitts airframe aerobatics hints reach tilt sound tip report radio karen wrongway people rc wreck party pete minimap truck net weather look style ground shapes model monoplanes decathlon wolf aerobats fleet flight balloon slide taxi tours drive marks chase jobs script reply'.split(' ');
   const imports = { three: './vendor/three/three.module.js' }; for (const f of files) imports[`./src/${f}.js`] = `./src/${f}.js${v}`;
   document.write(`<link rel="stylesheet" href="style.css${v}"><script type="importmap">${JSON.stringify({ imports })}<\/script>` + ['vendor/three/three.core.js', 'vendor/three/three.module.js', ...files.filter(f => f !== 'reply').map(f => `src/${f}.js${v}`)].map(f => `<link rel="modulepreload" href="${f}">`).join('')); }
 // And this page itself may be an old copy: ask what the newest version is, and if this is not it, get the page again.
@@ -33,13 +33,13 @@
 <body>
 <canvas id="view" aria-label="Santa Paula Airport at sunset"></canvas>
 <div id="loading" role="status">Pouring out the cans…</div>
-<p id="help">Arrow keys to ride, Shift to skid, F to get in and out of things, airplanes included, V to see yourself, drag to look around. In the air: arrows to pitch and roll (hold them to go all the way round), W and S for throttle, A and D for rudder, Shift to flip a helicopter. In the balloon, up is the burner and down is the vent. C swaps to the Onewheel and back, B takes a sip of beer, Z pops a zin, T gets you drunk or sober, Enter says hello, Space blacks you out, M mutes.</p>
-<p id="credit">Weather: <a href="https://open-meteo.com/">Open-Meteo</a> · Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a id="version" href="https://github.com/bmershon/kszp-kids/commits/main" target="_blank" rel="noopener" title="Version history">v2.2.0</a></p>
+<p id="help">Arrow keys to ride, Shift to skid, F to get in and out of things, airplanes included, V to see yourself, drag to look around. Airplanes at the fuel pump and helicopters by the river give rides: sit back. The balloon is yours: up is the burner and down is the vent. C swaps to the Onewheel and back, B takes a sip of beer, Z pops a zin, T gets you drunk or sober, Enter says hello, Space blacks you out, M mutes.</p>
+<p id="credit">Weather: <a href="https://open-meteo.com/">Open-Meteo</a> · Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a id="version" href="https://github.com/bmershon/kszp-kids/commits/main" target="_blank" rel="noopener" title="Version history">v2.3.0</a></p>
 <button id="mute" aria-label="Mute" aria-pressed="false">🔊</button>
 <button id="look" aria-label="Change the view">🎥</button>
 <p id="prompt" role="status"></p>
 <div id="pad">
-<div id="more"><button value="KeyE" class="heli" aria-label="Go up">▲ up</button><button value="KeyQ" class="heli" aria-label="Go down">▼ down</button><button value="KeyX" class="tanker" aria-label="Drop the retardant">drop</button><button value="ShiftLeft" class="skid" aria-label="Handbrake">skid</button><button id="use" hidden><span></span></button></div>
+<div id="more"><button value="ShiftLeft" class="skid" aria-label="Handbrake">skid</button><button id="use" hidden><span></span></button></div>
 <div id="commands"><button id="sip" aria-label="Sip the beer"><i>🍺</i>sip</button><button id="zin" aria-label="Pop a zin"><i>⚪</i>zin</button><button id="finger" aria-label="Middle finger"><i>🖕</i>hello</button><button id="swap" aria-label="Golf cart or Onewheel"><i>🛺</i>swap</button><button id="drunk" aria-label="Drunk or sober"><i>🥴</i>drunk</button><button id="out" aria-label="Black out"><i>😵</i>black out</button><button id="tilt" aria-label="Tilt the phone to steer" aria-pressed="false"><i>📱</i>tilt</button></div>
 <div id="drive"><button value="ArrowLeft" aria-label="Carve left">◀</button><button value="ArrowRight" aria-label="Carve right">▶</button><button value="ArrowDown" aria-label="Brake">brake</button><button value="ArrowUp" aria-label="Go">go</button></div>
 </div>

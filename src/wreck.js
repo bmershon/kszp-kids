@@ -29,9 +29,9 @@ const BOX = []; for (const y of [0, 1.92]) for (const z of [-1.15, 1.1]) for (co
 const CART_RODS = []; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) CART_RODS.push([a, b, Math.hypot(...BOX[a].map((v, i) => v - BOX[b][i])), 0]);
 // The joints, sitting in the cart: x is out from the middle of the seat.
 const HEAD = 0, SL = 1, SR = 2, HL = 3, HR = 4, EL = 5, ER = 6, WL = 7, WR = 8, KL = 9, KR = 10, FL = 11, FR = 12;
-const SEAT = [[0, .74, 0], [-.21, .5, 0], [.21, .5, 0], [-.1, .08, 0], [.1, .08, 0], [-.29, .3, -.12], [.29, .3, -.12], [-.28, .5, -.32], [.16, .32, -.4], [-.12, .1, -.42], [.12, .1, -.42], [-.12, -.3, -.5], [.12, -.3, -.5]];
+const SEAT = [[0, .7, 0], [-.21, .5, 0], [.21, .5, 0], [-.1, .08, 0], [.1, .08, 0], [-.29, .3, -.12], [.29, .3, -.12], [-.28, .5, -.32], [.16, .32, -.4], [-.12, .1, -.42], [.12, .1, -.42], [-.12, -.3, -.5], [.12, -.3, -.5]];
 /** And standing up, feet on the ground, facing -z. */
-export const FEET = [[0, 1.68, 0], [-.21, 1.43, 0], [.21, 1.43, 0], [-.1, .93, 0], [.1, .93, 0], [-.27, 1.18, .02], [.27, 1.18, .02], [-.25, .94, -.09], [.25, .94, -.09], [-.12, .51, -.03], [.12, .51, -.03], [-.13, .12, .02], [.13, .12, .02]];
+export const FEET = [[0, 1.645, 0], [-.21, 1.43, 0], [.21, 1.43, 0], [-.1, .93, 0], [.1, .93, 0], [-.27, 1.18, .02], [.27, 1.18, .02], [-.25, .94, -.09], [.25, .94, -.09], [-.12, .51, -.03], [.12, .51, -.03], [-.13, .12, .02], [.13, .12, .02]];
 const between = (a, b, at) => Math.hypot(...at[a].map((v, i) => v - at[b][i]));
 const bones = at => [[HEAD, SL], [HEAD, SR], [HEAD, HL], [HEAD, HR], [SL, SR], [HL, HR], [SL, HL], [SR, HR], [SL, HR], [SR, HL], [SL, EL], [SR, ER], [EL, WL], [ER, WR], [HL, KL], [HR, KR], [KL, FL], [KR, FR]].map(([a, b]) => [a, b, between(a, b, at), 0])
   .concat([[HEAD, WL, .2], [HEAD, WR, .2], [SL, WL, .24], [SR, WR, .24], [HL, FL, .3], [HR, FR, .3], [KL, KR, .17], [FL, FR, .17], [SL, KL, .3], [SR, KR, .3], [HEAD, KL, .4], [HEAD, KR, .4], [EL, HR, .24], [ER, HL, .24]].map(e => [...e, 1])); // joints only fold so far
